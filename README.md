@@ -1,6 +1,6 @@
 # AuroraRelay
 
-[![GitHub Release](https://img.shields.io/github/v/release/YOUR_GITHUB_USER/aurora-relay?label=release)](https://github.com/YOUR_GITHUB_USER/aurora-relay/releases)
+[![GitHub Release](https://img.shields.io/github/v/release/yuyuelink-junwei/aurora-relay?label=release)](https://github.com/yuyuelink-junwei/aurora-relay/releases)
 
 > **中文** | [English](#english)
 
@@ -35,7 +35,7 @@
 ### 快速开始
 
 ```bash
-git clone https://github.com/YOUR_GITHUB_USER/aurora-relay.git
+git clone https://github.com/yuyuelink-junwei/aurora-relay.git
 cd aurora-relay
 sudo bash deploy/install.sh
 ```
@@ -51,7 +51,7 @@ sudo bash deploy/install.sh
 
 ### 仓库不含任何真实凭据
 
-`AURORA_JWT_SECRET`、`AURORA_MQTT_ADMIN_PASS`、`AURORA_HA_TOKEN` 以及所有用户/设备密码均为安装时随机生成或由使用者自行设置；文档中的 `***`、`<YOUR_GITHUB_USER>`、`YOUR_SERVER_IP` 均为占位符。
+`AURORA_JWT_SECRET`、`AURORA_MQTT_ADMIN_PASS`、`AURORA_HA_TOKEN` 以及所有用户/设备密码均为安装时随机生成或由使用者自行设置；文档中的 `***`、`<yuyuelink-junwei>`、`YOUR_SERVER_IP` 均为占位符。
 
 ---
 
@@ -87,7 +87,7 @@ sudo bash deploy/install.sh
 ### Quick start
 
 ```bash
-git clone https://github.com/YOUR_GITHUB_USER/aurora-relay.git
+git clone https://github.com/yuyuelink-junwei/aurora-relay.git
 cd aurora-relay
 sudo bash deploy/install.sh
 ```
@@ -103,7 +103,7 @@ After installation: `http://<SERVER_IP>:8000/app` (console), `http://<SERVER_IP>
 
 ### No real credentials in this repository
 
-`AURORA_JWT_SECRET`, `AURORA_MQTT_ADMIN_PASS`, `AURORA_HA_TOKEN` and all user/device passwords are generated at install time or set by the operator. `***`, `<YOUR_GITHUB_USER>` and `YOUR_SERVER_IP` in the docs are placeholders.
+`AURORA_JWT_SECRET`, `AURORA_MQTT_ADMIN_PASS`, `AURORA_HA_TOKEN` and all user/device passwords are generated at install time or set by the operator. `***`, `<yuyuelink-junwei>` and `YOUR_SERVER_IP` in the docs are placeholders.
 
 ## License
 
