@@ -152,6 +152,8 @@ class Sim:
             c.username_pw_set(STATE["mqtt_user"], STATE["mqtt_pass"])
         elif self.prov_pass:
             c.username_pw_set(self.prov_user, self.prov_pass)
+        if STATE["paired"] and STATE["mqtt_user"] and STATE["mqtt_pass"]:
+            c.will_set(self.avail_topic(), "offline", qos=1, retain=True)
         c.on_connect = self.on_connect
         c.on_disconnect = self.on_disconnect
         c.on_message = self.on_message
@@ -160,7 +162,7 @@ class Sim:
     def connect(self):
         self.client = self.build_client()
         try:
-            self.client.connect(self.args.broker, self.args.port, keepalive=30)
+            self.client.connect(self.args.broker, self.args.port, keepalive=15)
             self.client.loop_start()
             return self.connected.wait(6)
         except Exception as e:
@@ -207,6 +209,7 @@ class Sim:
             "channels": [{"ch": c["ch"], "relay": bool(c["relay"]), "desired": bool(c["desired"]),
                           "mode": c["mode"], "pulse_ms": int(c["pulse_ms"])} for c in self.chs()],
             "source": source, "fw": "1.2.0", "ip": "127.0.0.1", "rssi": -50, "active_low": False, "uptime": 1,
+            "heartbeat": True,
             "time_synced": True, "time": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime()),
             "tz": STATE.get("tz", "CST-8"), "ntp": STATE.get("ntp", "ntp.aliyun.com"),
             "schedules": [dict(x, next=next_run(x)) for x in STATE.get("schedules", [])],
@@ -252,7 +255,7 @@ class Sim:
             pass
         self.client = self.build_client()
         try:
-            self.client.connect(self.args.broker, self.args.port, keepalive=30)
+            self.client.connect(self.args.broker, self.args.port, keepalive=15)
             self.client.loop_start()
         except Exception as e:
             self.log(f"reconnect failed: {e}")
@@ -387,6 +390,10 @@ class Sim:
                 time.sleep(1); self.connect()
             if not STATE["paired"] and time.time() - last_claim > 10:
                 last_claim = time.time(); self.publish_claim()
+            if STATE["paired"] and self.connected.is_set() and time.time() - last_claim > 12:
+                last_claim = time.time()
+                if self.client:
+                    self.client.publish(self.avail_topic(), "online", qos=1, retain=True)
             time.sleep(0.5)
         # graceful shutdown: mark offline
         try:

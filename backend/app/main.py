@@ -35,6 +35,17 @@ WEB_DIR = os.environ.get("AURORA_WEB_DIR", os.path.join(os.path.dirname(__file__
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
+    # On backend restart no device has been confirmed online yet: persisted
+    # online=True rows are stale. Mark all offline; devices republish "online"
+    # on their next state/availability message (typically within seconds).
+    try:
+        with SessionLocal() as db:
+            stale = db.scalars(select(Device).where(Device.online == True)).all()
+            for d in stale:
+                d.online = False
+            db.commit()
+    except Exception as e:
+        log.warning("reset online flags failed: %s", e)
     loop = asyncio.get_running_loop()
     bridge.start(loop)
     # Make sure the broker ACL exists and the bridge user can connect.
@@ -42,7 +53,9 @@ async def lifespan(app: FastAPI):
         broker.sync_acl()
     except Exception as e:
         log.warning("initial ACL sync failed: %s", e)
+    watchdog_task = asyncio.create_task(bridge.online_watchdog())
     yield
+    watchdog_task.cancel()
     try:
         if bridge.client:
             bridge.client.disconnect()

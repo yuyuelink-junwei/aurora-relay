@@ -217,6 +217,14 @@ body{background:radial-gradient(1100px 560px at 12% -8%,rgba(40,104,205,.32),tra
   .topbar .row{gap:6px}
   .kfooter{font-size:12px}
 }
+
+#devicesGrid .card.devcard.offline{filter:saturate(.55);border-color:rgba(120,132,152,.22);background:linear-gradient(180deg,rgba(22,26,36,.94),rgba(14,17,25,.96))}
+#devicesGrid .card.devcard.offline .lamp{box-shadow:none;background:radial-gradient(circle at 35% 30%,#4a5568,#2b3345 60%,#1c2333)}
+#devicesGrid .card.devcard.offline .chblock{opacity:.78}
+#devicesGrid .card.devcard.offline .chblock .lamp.on{background:radial-gradient(circle at 35% 30%,#8aa0b8,#5a6c84 60%,#38475c);box-shadow:none}
+.nicoffmsg{font-size:11.5px;color:#ffc266;margin-left:4px}
+.toast.err{border-color:#a33b4a;background:#2a141a;color:#ffc2c9}
+.toast.ok{border-color:#1f8a62;background:#0f2b22;color:#bff5dc}
 </style>
 </head>
 <body>
@@ -590,6 +598,7 @@ function renderDevices() {
         </div>
         <div class="devtools">
           <span class="pill ${online ? 'ok' : 'off'}"><span class="d"></span>${online ? '在线' : '离线'}</span>
+          ${online ? '' : '<span class="nicoffmsg">设备掉线 · 操作不可用，等待重连</span>'}
           <button class="btn small ghost" onclick="renameDevice('${esc(dev.id)}','${esc(dev.name)}')">改名</button>
           <button class="btn small danger" onclick="deleteDevice('${esc(dev.id)}','${esc(dev.name)}')">删除</button>
         </div>
@@ -875,8 +884,14 @@ function connectWs() {
       const dev = state.devices.find(d => d.id === m.device_id);
       if (dev) {
         if (m.type === 'state') { dev.relay = m.relay; dev.desired = m.desired; dev.mode = m.mode; dev.pulse_ms = m.pulse_ms; dev.online = true; if (Array.isArray(m.channels)) dev.channels = m.channels; if (m.channel_count) dev.channel_count = m.channel_count; if (Array.isArray(m.schedules)) dev.schedules = m.schedules; if (Array.isArray(m.countdowns)) dev.countdowns = m.countdowns; if (typeof m.time_synced !== 'undefined') dev.time_synced = m.time_synced; if (m.time) dev.time = m.time; if (m.tz) dev.tz = m.tz; if (m.ntp) dev.ntp = m.ntp; if (state.schedOpen && state.schedOpen.id === dev.id) renderSched(); }
-        else dev.online = m.online;
+        else {
+          const was = !!dev.online;
+          dev.online = m.online;
+          if (was && !m.online) toast('⚠ 设备掉线：' + (dev.name || dev.id) + ' 已离线', 'err');
+          else if (!was && m.online) toast('✓ 设备已上线：' + (dev.name || dev.id), 'ok');
+        }
         renderDevices();
+        if (state.schedOpen && state.schedOpen.id === dev.id) { $('schedOffline').classList.toggle('hidden', !!dev.online); renderSched(); }
       }
     } else if (m.type === 'devices_changed') { loadDevices(); }
     else if (m.type === 'pair_request') { loadPending(); }

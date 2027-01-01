@@ -39,6 +39,9 @@ class MqttBridge:
         self._lock = threading.Lock()
         # pending pair acks: device_id -> {payload, expires_at}
         self._pending_acks: dict[str, tuple[dict, float]] = {}
+        # Last time each device was seen online (state/availability) for watchdog
+        self._last_seen: dict[str, float] = {}
+        self._watchdog_task = None
 
     # ------------------------------------------------------------------ events
     def register_ws(self, cb):
@@ -269,6 +272,7 @@ class MqttBridge:
             if not dev:
                 return
             dev.online = True
+            self._last_seen[dev_id] = __import__("time").time()
             raw_channels = data.get("channels")
             channels = []
             if isinstance(raw_channels, list) and raw_channels:
@@ -367,15 +371,61 @@ class MqttBridge:
         if self.loop:
             asyncio.run_coroutine_threadsafe(self._notify_availability(dev_id, payload.strip()), self.loop)
 
+    async def online_watchdog(self, interval: float = 5.0, timeout: float = 45.0):
+        """Mark devices offline if no state/availability was received recently.
+
+        Covers cases where the broker never sees the device LWT (server-side
+        network glitches, proxy restart, device frozen without TCP FIN).
+        Firmware LWT gives the fast path (~15-30s); this is the safety net.
+        """
+        import time as _time
+        while True:
+            await asyncio.sleep(interval)
+            now = _time.time()
+            changed = []
+            with SessionLocal() as db:
+                devices = db.scalars(select(Device).where(Device.online == True)).all()
+                for d in devices:
+                    seen = self._last_seen.get(d.id)
+                    # Only devices advertising heartbeat support are watchdog-eligible;
+                    # older firmware remains governed by broker LWT/reconnect only.
+                    try:
+                        hb = bool((json.loads(d.last_state_json or "{}") or {}).get("heartbeat"))
+                    except Exception:
+                        hb = False
+                    if hb and seen is not None and now - seen > timeout:
+                        d.online = False
+                        changed.append((d.id, d.user_id))
+                if changed:
+                    db.commit()
+            for dev_id, user_id in changed:
+                log.info("watchdog: device %s marked offline (no heartbeat for >%ss)", dev_id, timeout)
+                self._last_seen.pop(dev_id, None)
+                self._broadcast({"type": "availability", "device_id": dev_id, "online": False, "user_id": user_id, "reason": "timeout"})
+                try:
+                    self.client.publish(f"aurora/d/{dev_id}/availability", "offline", qos=1, retain=True)
+                except Exception:
+                    pass
+
     async def _notify_availability(self, dev_id: str, status: str):
-        online = status == "online"
+        import time as _time
+        online = status.strip().lower() == "online"
         with SessionLocal() as db:
             dev = db.get(Device, dev_id)
             if not dev:
                 return
+            if online:
+                self._last_seen[dev_id] = _time.time()
+            else:
+                self._last_seen.pop(dev_id, None)
+            if bool(dev.online) == online:
+                # Still record heartbeat; only broadcast on transition.
+                db.commit()
+                return
             dev.online = online
+            user_id = dev.user_id
             db.commit()
-        self._broadcast({"type": "availability", "device_id": dev_id, "online": online})
+        self._broadcast({"type": "availability", "device_id": dev_id, "online": online, "user_id": user_id})
         from .ha import publish_availability
 
         publish_availability(dev_id, online)

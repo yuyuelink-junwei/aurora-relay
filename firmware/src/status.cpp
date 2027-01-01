@@ -16,6 +16,7 @@ static char g_deviceId[24] = {0};   // "esp32-<8hex>" used everywhere on MQTT
 static bool g_wantConnect = false;
 static uint32_t g_lastReconnect = 0;
 static uint32_t g_reconnectDelay = 2000;
+static uint32_t g_lastHeartbeat = 0;
 static char g_claimNonce[33] = {0};
 static bool g_claimInFlight = false;
 
@@ -59,6 +60,7 @@ static void publishState(const char *source) {
   // Device metadata
   doc["id"] = g_deviceId;
   doc["channel_count"] = n;
+  doc["heartbeat"] = true;           // capability flag: backend online watchdog applies
   doc["source"] = source;
   doc["fw"] = AURORA_FW_VERSION;
   doc["ip"] = WiFi.localIP().toString();
@@ -341,7 +343,7 @@ void mqttBegin() {
   g_mqtt.setServer(g_cfg.mqttHost[0] ? g_cfg.mqttHost : AURORA_DEFAULT_MQTT_HOST, g_cfg.mqttPort ? g_cfg.mqttPort : AURORA_DEFAULT_MQTT_PORT);
   g_mqtt.setCallback(onMqttMessage);
   g_mqtt.setBufferSize(4096);   // Step E: state JSON with up to 4*8 schedules
-  g_mqtt.setKeepAlive(30);
+  g_mqtt.setKeepAlive(15);   // faster offline detection (LWT fires ~15-22s after power loss)
   g_wantConnect = true;
 }
 
@@ -352,6 +354,7 @@ void onMqttConnected() {
   if (g_cfg.paired && g_cfg.mqttUser[0]) {
     g_mqtt.subscribe(cmdTopic().c_str());
     publishState("boot");
+    g_lastHeartbeat = millis();
   } else {
     publishPairClaim();
   }
@@ -372,7 +375,11 @@ void mqttReconnect() {
   if (!pass || !pass[0]) {
     Serial.println("[mqtt] provisioning password not configured (AURORA_PROV_PASS)");
   }
-  bool ok = g_mqtt.connect(clientId.c_str(), user, pass, nullptr, 0, false, nullptr, true);
+  // Last Will and Testament: if the device loses power / network, the broker
+  // publishes retained "offline" on the availability topic so the console,
+  // Home Assistant and other clients immediately (after keepalive expiry) see
+  // the device as offline. Payload/topic/qos/retain must match publishAvailability().
+  bool ok = g_mqtt.connect(clientId.c_str(), user, pass, availabilityTopic().c_str(), 1, true, "offline", true);
   if (ok) {
     Serial.println("[mqtt] connected");
     onMqttConnected();
@@ -399,6 +406,16 @@ void mqttReconnect() {
 }
 
 void mqttLoop() {
-  if (g_mqtt.connected()) g_mqtt.loop();
-  else mqttReconnect();
+  if (g_mqtt.connected()) {
+    g_mqtt.loop();
+    // Lightweight availability heartbeat: lets the backend watchdog detect a
+    // frozen/power-cut device even if its TCP connection lingers. The broker
+    // LWT ("offline", retained) is the primary fast path on keepalive timeout.
+    if (g_cfg.paired && millis() - g_lastHeartbeat > 12000u) {
+      g_lastHeartbeat = millis();
+      publishAvailability(true);
+    }
+  } else {
+    mqttReconnect();
+  }
 }
