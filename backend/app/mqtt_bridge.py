@@ -104,18 +104,10 @@ class MqttBridge:
             topic = msg.topic
             payload = msg.payload.decode("utf-8", "replace")
             if topic == PAIR_REQUEST_TOPIC:
-                self._handle_pair_request(payload)
+                # Legacy unauthenticated topic: rejected in Step B (signed claims only).
+                log.warning("[pair] rejected legacy unsigned claim on %s", topic)
             elif topic.startswith("aurora/pair/") and topic.count("/") == 2:
-                # legacy claim topic: aurora/pair/<device-id>
-                try:
-                    data = json.loads(payload)
-                except Exception:
-                    data = {}
-                data.setdefault("id", topic.rsplit("/", 1)[-1])
-                legacy = bool(data.get("legacy_claim", False))
-                data["legacy_claim"] = True
-                data["claim_token"] = str(data.get("claim_token") or data.get("token") or "")
-                self._handle_pair_request(json.dumps(data))
+                self._handle_pair_request(payload, topic_id=topic.rsplit("/", 1)[-1])
             elif topic.startswith("aurora/d/") and topic.endswith("/state"):
                 dev_id = topic[len("aurora/d/"):-len("/state")]
                 # A device state message on an unclaimed-id topic means the
@@ -131,45 +123,117 @@ class MqttBridge:
             log.exception("mqtt message handling failed: %s", e)
 
     # -------------------------------------------------------------- pairing
-    def _handle_pair_request(self, payload: str):
+    # Step B signed claim protocol. Device publishes on aurora/pair/{id}:
+    #   {"id","owner","nonce","sig"}  with sig = HMAC-SHA256(bindToken, "id|owner|nonce")
+    # The backend looks up the owner account, verifies with the account's binding
+    # token, rejects replayed nonces, and only then lists the device as pending
+    # for that owner. Invalid / unsigned / legacy-unsigned claims are dropped
+    # with a log line (no response is ever sent on the claim topic).
+    def _handle_pair_request(self, payload: str, topic_id: str | None = None):
+        import time
         try:
             data = json.loads(payload)
         except Exception:
             return
-        dev_id = str(data.get("id", ""))[:48]
-        token = str(data.get("claim_token") or data.get("token") or "")
+        dev_id = str(data.get("id", "") or topic_id or "")[:48]
+        owner = str(data.get("owner", "")).strip()[:64]
+        nonce = str(data.get("nonce", "")).strip().lower()
+        sig = str(data.get("sig", "")).strip().lower()
         if not dev_id:
             return
-        ack = self._pending_acks.get(dev_id)
-        if ack:
-            ack_payload, expires = ack
-            import time
-
-            if time.time() < expires:
-                self._publish_ack(dev_id, ack_payload)
+        if not (owner and nonce and sig):
+            log.warning("[pair] rejected unauthenticated claim for device=%s (missing owner/nonce/sig)", dev_id)
+            return
+        if len(nonce) < 16 or len(nonce) > 64 or any(ch not in "0123456789abcdef" for ch in nonce):
+            log.warning("[pair] rejected claim for device=%s: malformed nonce", dev_id)
+            return
+        # Verify against the owner account's binding token.
+        now = time.time()
+        with SessionLocal() as db:
+            from .db import PairNonce, User
+            from .binding import decrypt_token, verify_claim_signature
+            user = db.scalar(select(User).where(User.username == owner))
+            if not user:
+                log.warning("[pair] rejected claim for device=%s: owner '%s' does not exist", dev_id, owner)
                 return
-        # Not claimed yet: remember the device so the web UI can list it.
+            bind_token = decrypt_token(user.bind_token_enc or "")
+            if not bind_token:
+                log.warning("[pair] rejected claim for device=%s: owner '%s' has no binding token", dev_id, owner)
+                return
+            if not verify_claim_signature(bind_token, dev_id, owner, nonce, sig):
+                log.warning("[pair] rejected claim for device=%s: signature verification failed (owner=%s)", dev_id, owner)
+                return
+            # Replay protection: nonce must never have been used before.
+            if db.get(PairNonce, nonce):
+                log.warning("[pair] rejected claim for device=%s: nonce replay", dev_id)
+                return
+            # Device already bound to an account cannot be claimed again.
+            existing = db.get(Device, dev_id)
+            if existing:
+                log.info("[pair] claim for already-bound device=%s ignored", dev_id)
+                return
+            db.add(PairNonce(nonce=nonce, device_id=dev_id, owner=owner, used=True))
+            db.commit()
+        # Accepted: publish credentials if a claim ack for this exact nonce is
+        # already armed, otherwise queue the device for the owner's console.
+        ack = self._ack_for_nonce(dev_id, nonce)
+        if ack:
+            self._publish_ack(dev_id, ack)
+            return
         if self.loop:
-            asyncio.run_coroutine_threadsafe(self._notify_pair_request(data), self.loop)
+            asyncio.run_coroutine_threadsafe(self._notify_pair_request(data, nonce), self.loop)
 
-    async def _notify_pair_request(self, data: dict):
+    async def _notify_pair_request(self, data: dict, nonce: str):
         dev_id = str(data.get("id", ""))
+        owner = str(data.get("owner", ""))
         if not dev_id:
             return
         self._pending_claims = getattr(self, "_pending_claims", {})
-        # Never confuse an already-claimed device with a pending one.
         with SessionLocal() as db:
+            from .db import User
             if db.get(Device, dev_id):
                 return
-        self._pending_claims[dev_id] = data
+            user = db.scalar(select(User).where(User.username == owner))
+            if not user:
+                return
+            user_id = user.id
+        # Store only what the owner's console needs: never the signature/nonce secret material beyond labels.
+        info = {
+            "id": dev_id, "owner": owner, "user_id": user_id, "nonce": nonce,
+            "sig": str(data.get("sig", "")).lower(),
+            "fw": data.get("fw", ""), "name": data.get("name", ""), "mac": data.get("mac", ""),
+            "ip": data.get("ip", ""), "channel_count": data.get("channel_count", 1),
+            "received_at": __import__("time").time(),
+        }
+        self._pending_claims[dev_id] = info
         for cb in list(self._ws_callbacks):
             try:
-                await cb({"type": "pair_request", "device": data})
+                await cb({"type": "pair_request", "user_id": user_id, "device": {k: v for k, v in info.items() if k not in ("nonce", "sig", "user_id")}})
             except Exception:
                 pass
 
-    def pending_devices(self) -> list[dict]:
-        return list(getattr(self, "_pending_claims", {}).values())
+    def pending_devices(self, owner: str | None = None) -> list[dict]:
+        import time
+        # Expire stale pending entries (device stopped asking after 10 minutes).
+        claims = getattr(self, "_pending_claims", {})
+        now = time.time()
+        for k in [k for k, v in claims.items() if now - float(v.get("received_at", now)) > 600]:
+            claims.pop(k, None)
+        items = list(claims.values())
+        if owner is not None:
+            items = [p for p in items if p.get("owner") == owner]
+        # Never expose internal fields to the API response.
+        return [{k: v for k, v in p.items() if k not in ("nonce", "sig")} for p in items]
+
+    def _ack_for_nonce(self, dev_id: str, nonce: str) -> dict | None:
+        """Return the encrypted pair-ack envelope armed for this device+nonce (one-time)."""
+        ack = self._pending_acks.get(dev_id)
+        if not ack:
+            return None
+        envelope, expires, ack_nonce = ack
+        if ack_nonce == nonce and __import__("time").time() < expires:
+            return envelope
+        return None
 
     def _handle_pair_ack(self, dev_id: str, payload: str):
         pass
@@ -177,15 +241,15 @@ class MqttBridge:
     def _publish_ack(self, dev_id: str, payload: dict):
         if not self.client:
             return
-        self.client.publish(f"{PAIR_ACK_PREFIX}{dev_id}", json.dumps(payload), qos=1, retain=False)
+        self.client.publish(f"{PAIR_ACK_PREFIX}{dev_id}", json.dumps(payload, separators=(",", ":")), qos=1, retain=False)
 
-    def send_pair_ack(self, dev_id: str, payload: dict):
-        """Send per-device MQTT credentials to a device (called on claim)."""
+    def send_pair_ack(self, dev_id: str, nonce: str, envelope: dict):
+        """Arm and send the encrypted credentials for one claim nonce."""
         import time
 
-        self._pending_acks[dev_id] = (payload, time.time() + 3600)
+        self._pending_acks[dev_id] = (envelope, time.time() + 3600, nonce)
         getattr(self, "_pending_claims", {}).pop(dev_id, None)
-        self._publish_ack(dev_id, payload)
+        self._publish_ack(dev_id, envelope)
 
     def revoke_pair_ack(self, dev_id: str):
         self._pending_acks.pop(dev_id, None)
@@ -200,41 +264,104 @@ class MqttBridge:
             asyncio.run_coroutine_threadsafe(self._notify_state(dev_id, data), self.loop)
 
     async def _notify_state(self, dev_id: str, data: dict):
-        from .db import utcnow
-
         with SessionLocal() as db:
             dev = db.get(Device, dev_id)
             if not dev:
                 return
             dev.online = True
-            dev.relay = bool(data.get("relay", False))
-            dev.desired = bool(data.get("desired", dev.relay))
-            dev.mode = "momentary" if data.get("mode") == "momentary" else "toggle"
-            try:
-                dev.pulse_ms = int(data.get("pulse_ms", dev.pulse_ms))
-            except Exception:
-                pass
+            raw_channels = data.get("channels")
+            channels = []
+            if isinstance(raw_channels, list) and raw_channels:
+                for i, c in enumerate(raw_channels):
+                    if not isinstance(c, dict):
+                        continue
+                    try:
+                        ch = int(c.get("ch", i + 1))
+                    except Exception:
+                        ch = i + 1
+                    channels.append({
+                        "ch": ch,
+                        "relay": bool(c.get("relay", False)),
+                        "desired": bool(c.get("desired", c.get("relay", False))),
+                        "mode": "momentary" if c.get("mode") == "momentary" else "toggle",
+                        "pulse_ms": max(100, min(600000, int(c.get("pulse_ms", 1000) or 1000))),
+                    })
+                if channels:
+                    channels.sort(key=lambda x: x["ch"])
+                    dev.channel_count = max(ch["ch"] for ch in channels)
+                    dev.channels_json = json.dumps(channels)
+            if not channels:
+                # Legacy single-channel payload: keep channel 1 in sync.
+                count = max(1, int(dev.channel_count or 1))
+                try:
+                    stored = json.loads(dev.channels_json or "[]")
+                except Exception:
+                    stored = []
+                channels = stored if isinstance(stored, list) and stored else [
+                    {"ch": n, "relay": False, "desired": False, "mode": "toggle", "pulse_ms": 1000} for n in range(1, count + 1)
+                ]
+                channels[0].update({
+                    "relay": bool(data.get("relay", False)),
+                    "desired": bool(data.get("desired", data.get("relay", False))),
+                    "mode": "momentary" if data.get("mode") == "momentary" else "toggle",
+                    "pulse_ms": max(100, min(600000, int(data.get("pulse_ms", 1000) or 1000))),
+                })
+                dev.channels_json = json.dumps(channels)
+            first = channels[0]
+            dev.relay = first["relay"]
+            dev.desired = first["desired"]
+            dev.mode = first["mode"]
+            dev.pulse_ms = first["pulse_ms"]
             if data.get("fw"):
                 dev.fw = str(data.get("fw"))[:24]
             dev.last_state_json = json.dumps(data)
             db.commit()
+            user_id = dev.user_id
+            dev_name = dev.name
+            count = int(dev.channel_count or 1)
+            names = {}
+            try:
+                names = json.loads(dev.channel_names_json or "{}") or {}
+            except Exception:
+                names = {}
             event = {
                 "type": "state",
                 "device_id": dev_id,
-                "user_id": dev.user_id,
+                "user_id": user_id,
                 "online": True,
                 "relay": dev.relay,
                 "desired": dev.desired,
                 "mode": dev.mode,
                 "pulse_ms": dev.pulse_ms,
+                "channel_count": count,
+                "channels": [dict(c, name=names.get(str(c["ch"]), "")) for c in channels],
+                "schedules": data.get("schedules", []),
+                "countdowns": data.get("countdowns", []),
+                "time_synced": bool(data.get("time_synced", False)),
+                "time": data.get("time", ""),
+                "tz": data.get("tz", ""),
+                "ntp": data.get("ntp", ""),
                 "source": data.get("source", "device"),
             }
         self._broadcast(event)
+        # Legacy firmware publishes state without channels[]; republish a normalized
+        # retained state (with channels[] and the legacy top-level mirrors) so Home
+        # Assistant templates and multi-channel clients always see the channel array.
+        try:
+            if not isinstance(data.get("channels"), list) or not data.get("channels"):
+                norm = dict(data)
+                norm["channels"] = channels
+                norm["channel_count"] = count
+                normalized = json.dumps(norm)
+                if self.client and self.connected.is_set():
+                    self.client.publish(f"aurora/d/{dev_id}/state", normalized, qos=1, retain=True)
+        except Exception:
+            pass
         # Discovery is (re)published on every state report so HA always sees
         # the current entity set (the backend admin has homeassistant/# access).
         from .ha import publish_discovery
 
-        publish_discovery(dev_id, dev.name, dev.user_id)
+        publish_discovery(dev_id, dev_name, user_id, names, channel_count=count)
 
     def _handle_availability(self, dev_id: str, payload: str):
         if self.loop:
@@ -261,16 +388,16 @@ class MqttBridge:
         return True
 
     # ------------------------------------------------------- backend -> HA
-    def publish_discovery(self, dev_id: str, name: str, user_id: int):
-        """Publish HA MQTT discovery config for a device (called on pairing)."""
+    def publish_discovery(self, dev_id: str, name: str, user_id: int, channel_names: dict | None = None, channel_count: int | None = None):
+        """Publish HA MQTT discovery config for a device (all channels)."""
         from .ha import publish_discovery
 
-        publish_discovery(dev_id, name, user_id)
+        publish_discovery(dev_id, name, user_id, channel_names or {}, channel_count)
 
-    def remove_discovery(self, dev_id: str):
+    def remove_discovery(self, dev_id: str, channel_count: int | None = None):
         from .ha import remove_discovery
 
-        remove_discovery(dev_id)
+        remove_discovery(dev_id, channel_count)
 
     def notify_device_changed(self, dev_id: str, reason: str):
         """Tell every connected device of its current config (best effort)."""

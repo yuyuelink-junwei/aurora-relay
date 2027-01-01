@@ -16,10 +16,9 @@ void provisionBegin() {
   g_provActive = true;
   g_apOnly = false;
   g_provStart = millis();
-  // 1) SoftAP hotspot "AuroraRelay-XXXX" + captive portal on 192.168.4.1
+  // 1) Fixed SoftAP hotspot "KernoQ-RELAY" (password kernoq1234) + captive portal on 192.168.4.1
   WiFi.mode(WIFI_AP);
-  String ssid = String("AuroraRelay-") + String((uint32_t)(ESP.getEfuseMac() & 0xFFFF), HEX);
-  ssid.toUpperCase();
+  String ssid = String(AP_SSID);
   WiFi.softAP(ssid.c_str(), AP_PASSWORD, 1, false, 4);
   Serial.printf("[prov] AP '%s' ip=%s pass=%s\n", ssid.c_str(), WiFi.softAPIP().toString().c_str(), AP_PASSWORD);
   localWebBegin();

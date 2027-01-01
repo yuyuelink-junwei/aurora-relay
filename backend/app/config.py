@@ -18,6 +18,9 @@ class Settings(BaseModel):
     mqtt_host: str = "127.0.0.1"
     mqtt_port: int = 1883
     mqtt_admin_user: str = "backend"
+    # Step B dedicated provisioning account (pairing topics only)
+    mqtt_prov_user: str = "provision"
+    mqtt_prov_pass: str = ""
     mqtt_admin_pass: str = ""
     # Broker control socket used to trigger SIGHUP (reload) after ACL changes.
     broker_conf_dir: str = "/etc/mosquitto/conf.d"
@@ -33,6 +36,10 @@ class Settings(BaseModel):
     # Pairing
     pairing_max_attempts: int = 20
     pairing_ttl_seconds: int = 900
+    # Step B: open registration is disabled by default (set AURORA_ALLOW_REGISTRATION=true to re-enable)
+    allow_registration: bool = False
+    bind_owner_default: str = "kernoq"
+    nonce_ttl_seconds: int = 300
 
 
 @lru_cache
@@ -45,7 +52,12 @@ def get_settings() -> Settings:
             continue
         typ = Settings.model_fields[field].annotation
         try:
-            setattr(s, field, int(val) if typ is int else val)
+            if typ is int:
+                setattr(s, field, int(val))
+            elif typ is bool:
+                setattr(s, field, str(val).strip().lower() in ("1", "true", "yes", "on"))
+            else:
+                setattr(s, field, val)
         except ValueError:
             pass
     return s

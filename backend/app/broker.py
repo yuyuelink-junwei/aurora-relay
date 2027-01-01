@@ -86,7 +86,13 @@ def reload_broker():
 
 
 def sync_acl():
-    """Regenerate the ACL file from the database."""
+    """Regenerate the ACL file from the database (Step B: no anonymous access).
+
+    Accounts:
+      provision  - dedicated provisioning account: write aurora/pair/#, read aurora/pair-ack/#
+      backend    - bridge/admin: readwrite aurora/# + homeassistant/#
+      dev_<id>   - per-device: read/write only its own aurora/d/<id>/# subtree
+    """
     from sqlalchemy import select
     from .db import Device, SessionLocal
 
@@ -94,15 +100,17 @@ def sync_acl():
     with SessionLocal() as db:
         devices = db.scalars(select(Device)).all()
 
+    prov_user = conf.mqtt_prov_user
     lines = [
-        "# Managed by AuroraRelay backend - do not edit by hand",
+        "# Managed by AuroraRelay/KernoQ backend - do not edit by hand",
+        "# Step B: anonymous access is DISABLED (allow_anonymous false in aurora.conf).",
         "",
-        "# Topics before any 'user' line apply to anonymous clients: bootstrap only.",
-        f"topic readwrite {conf.pair_request_topic}",
-        "topic readwrite aurora/pair/#",
-        "topic readwrite aurora/pair-ack/#",
+        "# Provisioning account: pairing topics only (signed claims; no device data).",
+        f"user {prov_user}",
+        "topic write aurora/pair/#",
+        "topic read aurora/pair-ack/#",
         "",
-        "# Backend bridge (admin)",
+        "# Backend bridge (admin).",
         f"user {conf.mqtt_admin_user}",
         "topic readwrite aurora/#",
         "topic readwrite homeassistant/#",
@@ -111,10 +119,7 @@ def sync_acl():
     for d in devices:
         lines += [
             f"user {d.mqtt_user}",
-            f"topic write aurora/d/{d.id}/state",
-            f"topic write aurora/d/{d.id}/availability",
-            f"topic read aurora/d/{d.id}/cmd",
-            f"topic write aurora/pair-ack/{d.id}",
+            f"topic readwrite aurora/d/{d.id}/#",
             "",
         ]
     _atomic_write(conf.broker_acl_file, "\n".join(lines))

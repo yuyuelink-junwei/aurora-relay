@@ -12,6 +12,15 @@ void configApplyDefaults() {
   memset(&g_cfg, 0, sizeof(g_cfg));
   g_cfg.mqttPort = AURORA_DEFAULT_MQTT_PORT;
   strlcpy(g_cfg.mqttHost, AURORA_DEFAULT_MQTT_HOST, sizeof(g_cfg.mqttHost));
+  strlcpy(g_cfg.owner, "kernoq", sizeof(g_cfg.owner));   // default bound account; token has no default
+}
+
+bool configBound() { return g_cfg.owner[0] && g_cfg.bindToken[0]; }
+
+void configSetBinding(const char *owner, const char *token) {
+  if (owner && owner[0]) strlcpy(g_cfg.owner, owner, sizeof(g_cfg.owner));
+  if (token && token[0]) strlcpy(g_cfg.bindToken, token, sizeof(g_cfg.bindToken));
+  g_cfg.bound = configBound();
 }
 
 static void ensureDeviceToken() {
@@ -51,11 +60,15 @@ void configLoad() {
     v = prefs.getString("configTopic", ""); strlcpy(g_cfg.configTopic, v.c_str(), sizeof(g_cfg.configTopic));
     v = prefs.getString("deviceToken", ""); strlcpy(g_cfg.deviceToken, v.c_str(), sizeof(g_cfg.deviceToken));
     g_cfg.paired = prefs.getBool("paired", false);
+    v = prefs.getString("owner", "kernoq"); strlcpy(g_cfg.owner, v.c_str(), sizeof(g_cfg.owner));
+    v = prefs.getString("bindToken", ""); strlcpy(g_cfg.bindToken, v.c_str(), sizeof(g_cfg.bindToken));
     prefs.end();
   }
+  g_cfg.bound = configBound();
+  if (!g_cfg.owner[0]) strlcpy(g_cfg.owner, "kernoq", sizeof(g_cfg.owner));
   if (!g_cfg.mqttHost[0]) strlcpy(g_cfg.mqttHost, AURORA_DEFAULT_MQTT_HOST, sizeof(g_cfg.mqttHost));
   ensureDeviceToken();
-  Serial.printf("[cfg] loaded wifi=%s mqtt=%s:%u paired=%d\n", g_cfg.wifiSsid, g_cfg.mqttHost, g_cfg.mqttPort, g_cfg.paired ? 1 : 0);
+  Serial.printf("[cfg] loaded wifi=%s mqtt=%s:%u paired=%d bound=%d\n", g_cfg.wifiSsid, g_cfg.mqttHost, g_cfg.mqttPort, g_cfg.paired ? 1 : 0, g_cfg.bound ? 1 : 0);
 }
 
 void configSave() {
@@ -74,6 +87,8 @@ void configSave() {
   prefs.putString("configTopic", g_cfg.configTopic);
   prefs.putString("deviceToken", g_cfg.deviceToken);
   prefs.putBool("paired", g_cfg.paired);
+  prefs.putString("owner", g_cfg.owner);
+  prefs.putString("bindToken", g_cfg.bindToken);
   prefs.end();
   Serial.println("[cfg] saved");
 }

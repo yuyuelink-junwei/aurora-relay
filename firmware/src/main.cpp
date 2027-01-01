@@ -13,6 +13,7 @@
 #include "provisioning.h"
 #include "relay_ctrl.h"
 #include "status.h"
+#include "schedule.h"
 
 // ---------- BLE UART (Nordic UART Service) for phone app provisioning ----------
 static BLECharacteristic *g_bleTx = nullptr;
@@ -27,19 +28,39 @@ static void bleSendLine(const String &s) {
   g_bleTx->notify();
 }
 
+// Parse a channel suffix: "" -> 1; "2" -> 2; invalid -> -1
+static int bleChannelArg(const String &arg) {
+  if (arg.length() == 0) return 1;
+  char *endp = nullptr;
+  long v = strtol(arg.c_str(), &endp, 10);
+  if (endp == arg.c_str() || *endp != 0) return -1;
+  return (int)v;
+}
+
 static void bleHandleLine(String line) {
   line.trim();
   if (!line.length()) return;
   if (line == "PING") { bleSendLine("PONG"); return; }
   if (line == "INFO" || line.startsWith("INFO")) {
-    StaticJsonDocument<384> d;
+    JsonDocument d;
     d["device_id"] = deviceIdString();
     d["token"] = deviceTokenString();
     d["fw"] = AURORA_FW_VERSION;
-    d["relay"] = relayState();
-    d["mode"] = relayMode() == 1 ? "momentary" : "toggle";
-    d["pulse_ms"] = relayPulseMs();
+    d["channel_count"] = relayChannelCount();
+    JsonArray arr = d["channels"].to<JsonArray>();
+    for (int ch = 1; ch <= (int)relayChannelCount(); ch++) {
+      JsonObject c = arr.add<JsonObject>();
+      c["ch"] = ch;
+      c["relay"] = relayState(ch);
+      c["mode"] = relayMode(ch) == 1 ? "momentary" : "toggle";
+      c["pulse_ms"] = relayPulseMs(ch);
+    }
+    d["relay"] = relayState(1);
+    d["mode"] = relayMode(1) == 1 ? "momentary" : "toggle";
+    d["pulse_ms"] = relayPulseMs(1);
     d["paired"] = g_cfg.paired;
+    d["bound"] = g_cfg.bound;
+    d["owner"] = g_cfg.owner;
     d["online"] = WiFi.status() == WL_CONNECTED;
     String out; serializeJson(d, out); bleSendLine(out); return;
   }
@@ -63,10 +84,56 @@ static void bleHandleLine(String line) {
     return;
   }
   if (line.startsWith("RELAY:")) {
-    String a = line.substring(6); a.toLowerCase();
-    if (a == "on") relaySet(true); else if (a == "off") relaySet(false); else relayToggle();
+    // RELAY:ON|OFF|TOGGLE|PULSE[:ch]   (ch optional, default 1)
+    String rest = line.substring(6);
+    int colon = rest.indexOf(':');
+    String action = colon >= 0 ? rest.substring(0, colon) : rest;
+    String chArg = colon >= 0 ? rest.substring(colon + 1) : "";
+    action.toLowerCase();
+    int ch = bleChannelArg(chArg);
+    if (!relayValidChannel(ch)) {
+      Serial.printf("[ble] invalid ch in RELAY command ignored\n");
+      bleSendLine("{\"ok\":false,\"error\":\"invalid ch\"}");
+      return;
+    }
+    if (action == "on") { if (relayMode(ch) == 1) relayPulse(ch); else relaySet(ch, true); }
+    else if (action == "off") relaySet(ch, false);
+    else if (action == "pulse") relayPulse(ch);
+    else if (action == "toggle") { if (relayMode(ch) == 1) relayPulse(ch); else relayToggle(ch); }
+    else { bleSendLine("{\"ok\":false,\"error\":\"unknown relay action\"}"); return; }
     notifyState("ble");
-    bleSendLine(relayState() ? "{\"ok\":true,\"relay\":true}" : "{\"ok\":true,\"relay\":false}");
+    JsonDocument r; r["ok"] = true; r["ch"] = ch; r["relay"] = relayState(ch);
+    String out; serializeJson(r, out); bleSendLine(out);
+    return;
+  }
+  if (line.startsWith("MODE:")) {
+    // MODE:TOGGLE|MOMENTARY[:ch]
+    String rest = line.substring(5);
+    int colon = rest.indexOf(':');
+    String m = colon >= 0 ? rest.substring(0, colon) : rest;
+    String chArg = colon >= 0 ? rest.substring(colon + 1) : "";
+    m.toLowerCase();
+    int ch = bleChannelArg(chArg);
+    if (!relayValidChannel(ch)) { bleSendLine("{\"ok\":false,\"error\":\"invalid ch\"}"); return; }
+    relaySetMode(ch, m == "momentary" ? 1 : 0);
+    notifyState("ble");
+    JsonDocument r; r["ok"] = true; r["ch"] = ch; r["mode"] = relayMode(ch) == 1 ? "momentary" : "toggle";
+    String out; serializeJson(r, out); bleSendLine(out);
+    return;
+  }
+  if (line.startsWith("BIND:")) {
+    // BIND:<owner>|<token>   owner default kernoq if empty prefix "BIND:|<token>"
+    String rest = line.substring(5);
+    int bar = rest.indexOf('|');
+    String owner = bar >= 0 ? rest.substring(0, bar) : "";
+    String tok = bar >= 0 ? rest.substring(bar + 1) : "";
+    owner.trim(); tok.trim();
+    if (!owner.length()) owner = String(BIND_OWNER_DEFAULT);
+    if (tok.length() < 32) { bleSendLine("{\"ok\":false,\"error\":\"token required (min 32 chars)\"}"); return; }
+    configSetBinding(owner.c_str(), tok.c_str());
+    configSave();
+    Serial.printf("[ble] binding stored owner=%s\n", owner.c_str());
+    bleSendLine("{\"ok\":true,\"msg\":\"binding saved\"}");   // never echo the token
     return;
   }
   if (line == "FACTORY_RESET") { bleSendLine("{\"ok\":true,\"msg\":\"resetting\"}"); bleResetPending = true; return; }
@@ -87,7 +154,7 @@ class BleRxCallbacks : public BLECharacteristicCallbacks {
       char ch = v[i];
       if (ch == '\n' || ch == '\r') {
         if (g_bleBuf.length()) { bleHandleLine(g_bleBuf); g_bleBuf = ""; }
-      } else if (g_bleBuf.length() < 256) {
+      } else if (g_bleBuf.length() < 320) {
         g_bleBuf += ch;
       }
     }
@@ -101,7 +168,7 @@ class BleServerCallbacks : public BLEServerCallbacks {
 
 static void bleBegin() {
   char name[24];
-  snprintf(name, sizeof(name), "AuroraRelay-%04X", (unsigned)(ESP.getEfuseMac() & 0xFFFF));
+  snprintf(name, sizeof(name), "KernoQ-RELAY-%04X", (unsigned)(ESP.getEfuseMac() & 0xFFFF));
   BLEDevice::init(name);
   BLEDevice::setPower(ESP_PWR_LVL_P9);
   BLEServer *srv = BLEDevice::createServer();
@@ -121,7 +188,7 @@ static void bleBegin() {
   Serial.printf("[ble] advertising as %s\n", name);
 }
 
-// ---------- Button: short press toggles, 5s long press = factory reset ----------
+// ---------- Button (GPIO14): short press toggles ch1, 5s long press = factory reset ----------
 static bool g_btnLast = HIGH;
 static uint32_t g_btnDownAt = 0;
 static bool g_btnPressed = false;
@@ -144,22 +211,24 @@ static void buttonTick() {
     uint32_t held = now - g_btnDownAt;
     g_btnPressed = false;
     if (!g_btnLongFired && held >= BUTTON_DEBOUNCE_MS) {
-      if (relayMode() == 1) relayPulse(); else relayToggle();
+      if (relayMode(1) == 1) relayPulse(1); else relayToggle(1);
       notifyState("button");
-      Serial.printf("[btn] short press (%lums) -> relay=%d\n", (unsigned long)held, relayState() ? 1 : 0);
+      Serial.printf("[btn] short press (%lums) -> ch1 relay=%d\n", (unsigned long)held, relayState(1) ? 1 : 0);
     }
   }
 }
 
 static bool g_provStarted = false;
+static bool g_assistStarted = false;
 static uint32_t g_lastWifiRetry = 0;
 
 void setup() {
   Serial.begin(115200);
   delay(200);
-  Serial.println("\n[aurora] AuroraRelay ESP32 boot");
+  Serial.println("\n[aurora] AuroraRelay ESP32 boot (multi-channel)");
   configLoad();
   relayInit();
+  scheduleBegin();
   mqttBegin();
   buttonTick();
 
@@ -181,12 +250,25 @@ void setup() {
 void loop() {
   buttonTick();
   relayTick();
+  scheduleLoop();
   if (bleResetPending) { bleResetPending = false; factoryResetNow(); }
   if (g_provStarted) {
     provisionLoop();
     // If the portal saved Wi-Fi and we got an IP, localWebHandle() reboots.
     // Otherwise keep serving the portal.
   } else if (WiFi.status() == WL_CONNECTED) {
+    scheduleOnWifiConnected();
+    // Unpaired but has Wi-Fi (e.g. device record was deleted in the console):
+    // run the MQTT provisioning client and expose the pairing-assist hotspot
+    // portal so the account binding token can be entered/updated.
+    if (!g_cfg.paired && !g_assistStarted) {
+      g_assistStarted = localWebAssistStart();
+    } else if (g_cfg.paired && g_assistStarted) {
+      localWebAssistStop();
+      g_assistStarted = false;
+      localWebStop();
+    }
+    if (g_assistStarted) localWebHandle();
     mqttLoop();
   } else {
     // Reconnect Wi-Fi every 15 s while keeping the relay state.

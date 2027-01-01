@@ -8,3 +8,5 @@ void localWebHandle();
 void localWebStop();
 void localWebSetApMode(bool apOnly);
 bool localWebIsRunning();
+bool localWebAssistStart();
+void localWebAssistStop();

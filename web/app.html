@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AuroraRelay 智能继电器控制台</title>
+<title>KernoQ网络继电器控制台</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;min-height:100vh;background:radial-gradient(1200px 600px at 15% -10%,#16294a 0%,transparent 60%),radial-gradient(900px 500px at 80% 0%,#11233f 0%,transparent 55%),#0b101d;color:#e8eefc;font:15px/1.55 system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
@@ -28,6 +28,28 @@ label.f{display:block;font-size:12.5px;color:#8ea3c7;margin:12px 0 5px}
 .divider{height:1px;background:#22314d;margin:16px 0}
 .hint{font-size:12.5px;color:#8ea3c7}
 /* ---- 控制台样式 ---- */
+.schedmodal{position:fixed;inset:0;background:rgba(4,8,18,.86);display:none;align-items:flex-start;justify-content:center;z-index:9998;overflow:auto;padding:24px 14px}
+.schedbox{width:min(720px,100%);background:#121c2e;border:1px solid #24344f;border-radius:16px;padding:16px 18px;box-shadow:0 24px 60px rgba(0,0,0,.5)}
+.scheditem{border:1px solid #263a58;border-radius:11px;padding:9px 11px;margin-bottom:8px;background:#101a2c}
+.scheditem .row{gap:6px}
+.scheditem.off{opacity:.55}
+
+.qrbox canvas{display:block;width:200px;height:200px;image-rendering:pixelated}
+#qrModal{position:fixed;inset:0;background:rgba(4,8,18,.88);display:none;align-items:center;justify-content:center;z-index:9999;flex-direction:column;gap:14px;padding:16px}
+#qrModal canvas{width:min(78vw,78vh);height:min(78vw,78vh);background:#fff;padding:12px;border-radius:12px;image-rendering:pixelated}
+
+.chgrid{display:flex;flex-direction:column;gap:10px;margin-top:12px}
+.chblock{border:1px solid #263a58;border-radius:12px;padding:10px 12px;background:#101a2c}
+.chhead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.chtitle{display:flex;align-items:center;gap:8px;font-weight:600;font-size:14.5px;min-width:0}
+.cname{cursor:pointer;border-bottom:1px dashed #3a5580;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:150px}
+.chmeta{font-size:12px;color:#8ea3c7;white-space:nowrap}
+.chrow{display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap}
+.chrow .btn{flex:1;min-width:64px}
+.chcfg{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.chcfg .seg{flex:1;min-width:170px}
+.chcfg input{width:92px;padding:5px 8px}
+
 .layout{display:flex;min-height:100vh}
 .side{width:230px;flex:0 0 230px;background:rgba(13,20,35,.85);border-right:1px solid #22314d;padding:20px 16px;display:flex;flex-direction:column;gap:6px}
 .side .brand{padding:6px 8px 18px;letter-spacing:.4px}
@@ -78,12 +100,11 @@ code{font-family:ui-monospace,Consolas,monospace;font-size:12.5px;color:#9fc6ff}
 <!-- ================= 登录 / 注册 ================= -->
 <div id="authView" class="center hidden">
   <div class="authbox">
-    <div class="brand" style="padding:0 0 10px"><span class="dot"></span>AuroraRelay</div>
+    <div class="brand" style="padding:0 0 10px"><span class="dot"></span>KernoQ网络继电器控制台</div>
     <h1 id="authTitle">登录控制台</h1>
     <div class="sub" id="authSub">手机号/邮箱/用户名登录，管理你的 ESP32 继电器</div>
     <div class="tabs">
       <button id="tabLogin" class="active" onclick="switchAuth('login')">登录</button>
-      <button id="tabReg" onclick="switchAuth('register')">注册</button>
     </div>
     <label class="f">用户名</label>
     <input id="authUser" class="input" placeholder="例如 alice" autocomplete="username">
@@ -100,16 +121,17 @@ code{font-family:ui-monospace,Consolas,monospace;font-size:12.5px;color:#9fc6ff}
     <button id="authBtn" class="btn primary block" style="margin-top:16px" onclick="submitAuth()">登录</button>
     <div id="authMsg" class="msg"></div>
     <div class="divider"></div>
-    <div class="hint">首次使用请先注册账号；登录后可在“添加设备”中认领 ESP32 继电器。</div>
+    <div class="hint">开放注册已关闭，请使用已有账号登录。登录后可在“账号绑定”中复制绑定令牌，再到“添加设备”认领已配置该令牌的 ESP32 继电器。</div>
   </div>
 </div>
 
 <!-- ================= 控制台 ================= -->
 <div id="appView" class="layout hidden">
   <aside class="side">
-    <div class="brand"><span class="dot"></span>AuroraRelay</div>
+    <div class="brand"><span class="dot"></span>KernoQ网络继电器控制台</div>
     <nav class="nav">
       <button id="navDevices" class="active" onclick="showView('devices')">▣ 设备列表</button>
+      <button id="navAccount" onclick="showView('account')">🔑 账号绑定</button>
       <button id="navAdd" onclick="showView('add')">＋ 添加设备</button>
       <button id="navAbout" onclick="showView('about')">⚙ 部署与接入</button>
     </nav>
@@ -132,27 +154,69 @@ code{font-family:ui-monospace,Consolas,monospace;font-size:12.5px;color:#9fc6ff}
       <div id="devicesGrid" class="grid"></div>
     </section>
 
-    <!-- 添加设备 -->
-    <section id="viewAdd" class="hidden">
+    <!-- 账号绑定 -->
+    <section id="viewAccount" class="hidden">
       <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(360px,1fr))">
         <div class="card">
-          <h3>1. 待认领设备（自动发现）</h3>
-          <div class="hint" style="margin-top:4px">设备联网后会向配对频道广播自己的 ID 与认领令牌。在这里选择一台并点击“认领”。</div>
+          <h3>账号绑定令牌</h3>
+          <div class="hint" style="margin-top:4px">ESP32 首次配网（热点 192.168.4.1 或 BLE 命令 <code>BIND:账号|令牌</code>）时填写下方的绑定账号与绑定令牌。设备认领消息使用 HMAC-SHA256 签名，后端用本账号令牌验签，因此只有持有该令牌的账号才能看到并认领设备。</div>
+          <div class="kv" style="margin-top:10px"><span>绑定账号</span><b id="bindOwner">-</b></div>
+          <label class="f">绑定令牌（请保密，不要发到公开群聊）</label>
+          <div class="row"><input id="bindToken" class="input" readonly style="flex:1;font-family:ui-monospace,Consolas,monospace;font-size:13px" placeholder="点击“显示/生成”"> </div>
+          <div class="row" style="margin-top:8px">
+            <button class="btn small" onclick="showBind()">显示 / 生成</button>
+            <button class="btn small" onclick="copyBind()">复制</button>
+            <button class="btn small danger" onclick="resetBind()">重置令牌</button>
+          </div>
+          <div class="msg" id="bMsg"></div>
+          <div class="hint" style="margin-top:8px">重置后旧令牌立即失效：已绑定设备不受影响；尚未认领的设备需在配网页/BLE 重新写入新令牌。</div>
+        </div>
+        <div class="card">
+          <h3>设备端配置方式</h3>
+          <div class="hint" style="line-height:1.9">• 热点配网页：设备上电或待配对时连接热点 <code>KernoQ-RELAY</code>（密码 kernoq1234）→ 浏览器 <code>192.168.4.1</code> → “账号绑定”卡片填写绑定账号（默认 kernoq）与绑定令牌 → 保存绑定。<br>• BLE：向 UART RX 特征写入一行 <code>BIND:账号|令牌</code>。<br>• 令牌只存 NVS，不通过 MQTT 发送；长按按键(5s)恢复出厂会清除。<br>• 设备认领后收到 AES-256-GCM 加密的专属 MQTT 凭证（密钥由令牌经 HKDF 派生，绑定认领 nonce）。</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 添加设备 -->
+    <section id="viewAdd" class="hidden">
+      <!-- D: 扫码配网与绑定（本地生成，不调用第三方） -->
+      <div class="card" style="margin-bottom:14px">
+        <h3>0. 扫码配网与账号绑定</h3>
+        <div class="hint" style="margin-top:4px">用手机相机 / 扫码器扫描下面二维码（浏览器本地生成，不经过任何第三方服务）。① 连接设备热点；② 自动打开配网页并填入<b>当前登录账号</b>的绑定令牌（仅本人可见，重置令牌后自动更新）。</div>
+        <div style="display:flex;gap:16px;flex-wrap:wrap;margin-top:12px">
+          <div style="flex:1;min-width:240px;max-width:320px;text-align:center">
+            <div style="font-weight:600;margin-bottom:6px">① 连接热点</div>
+            <div id="qrWifi" class="qrbox" style="display:flex;justify-content:center;background:#fff;border-radius:12px;padding:10px"></div>
+            <div class="hint" style="margin-top:6px">热点：<code>KernoQ-RELAY</code> · 密码：<code>kernoq1234</code></div>
+            <div class="row" style="justify-content:center;margin-top:8px"><button class="btn small" onclick="qrZoom('qrWifi','wifi')">放大</button><button class="btn small" onclick="qrDownload('qrWifi','KernoQ-WiFi.png')">下载 PNG</button></div>
+          </div>
+          <div style="flex:1;min-width:240px;max-width:320px;text-align:center">
+            <div style="font-weight:600;margin-bottom:6px">② 绑定账号（仅本人可见）</div>
+            <div id="qrBind" class="qrbox" style="display:flex;justify-content:center;background:#fff;border-radius:12px;padding:10px"></div>
+            <div class="hint" style="margin-top:6px">含当前账号与绑定令牌，<b>请勿外传或截图分享给他人</b></div>
+            <div class="row" style="justify-content:center;margin-top:8px"><button class="btn small" onclick="qrZoom('qrBind','bind')">放大</button><button class="btn small" onclick="qrDownload('qrBind','KernoQ-Bind.png')">下载 PNG</button></div>
+          </div>
+        </div>
+        <div class="msg" id="qrMsg"></div>
+      </div>
+      <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(360px,1fr))">
+        <div class="card">
+          <h3>1. 待认领设备（仅显示归属当前账号的已签名认领）</h3>
+          <div class="hint" style="margin-top:4px">设备用你账号的绑定令牌签名认领后才会出现在这里。点击“认领”即完成绑定并把专属 MQTT 凭证加密下发到设备。</div>
           <div id="pendingList" style="margin-top:12px"></div>
           <div class="msg" id="pendMsg"></div>
         </div>
         <div class="card">
-          <h3>2. 手动添加 / 输入认领令牌</h3>
+          <h3>2. 手动按设备 ID 认领</h3>
           <label class="f">设备 ID</label>
           <input id="addId" class="input" placeholder="例如 esp32-1a2b3c4d">
-          <label class="f">认领令牌（在设备热点页面获取）</label>
-          <input id="addToken" class="input" placeholder="24 位十六进制令牌">
           <label class="f">备注名称</label>
           <input id="addName" class="input" placeholder="例如 客厅灯带">
           <button class="btn primary block" style="margin-top:14px" onclick="claimManual()">认领设备</button>
           <div class="msg" id="addMsg"></div>
           <div class="divider"></div>
-          <div class="hint">配对后设备会收到专属 MQTT 账号，并自动在 Home Assistant 中出现。</div>
+          <div class="hint">只能认领归属当前账号（已用你的绑定令牌签名）的待认领设备；认领后设备收到加密的专属 MQTT 凭证，并自动出现在 Home Assistant。</div>
         </div>
       </div>
     </section>
@@ -170,15 +234,55 @@ code{font-family:ui-monospace,Consolas,monospace;font-size:12.5px;color:#9fc6ff}
           <div class="hint" style="line-height:1.9">1) HA → 设置 → 设备与服务 → 添加集成 → MQTT，填写服务器地址与后端账号。<br>2) 设备认领后，后端自动发布 MQTT 发现消息（开关 / 模式 / 脉宽）。<br>3) 在 HA 的 MQTT 区域即可看到 <code>switch.aurora_&lt;设备ID&gt;</code> 等实体。</div>
         </div>
         <div class="card"><h3>ESP32 首次配网</h3>
-          <div class="hint" style="line-height:1.9">1) 上电首次启动自动进入蓝牙热点模式：BLE 名与 AP 名均为 <code>AuroraRelay-XXXX</code>，热点密码 <code>aurora1234</code>。<br>2) 浏览器连接热点后打开设备页面，填写 Wi-Fi 与 MQTT 服务器。<br>3) 设备联网后在此页“添加设备”。<br>4) 长按按键 5 秒恢复出厂设置。</div>
+          <div class="hint" style="line-height:1.9">1) 设备上电/未配对时进入配网：热点 <code>KernoQ-RELAY</code>（密码 <code>kernoq1234</code>），BLE 配网。继电器默认高电平触发（上电低电平关闭）。<br>2) 浏览器连接热点后打开设备页面，填写 Wi-Fi 与 MQTT 服务器。<br>3) 设备联网后在此页“添加设备”。<br>4) 长按按键 5 秒恢复出厂设置。</div>
         </div>
       </div>
     </section>
   </main>
 </div>
 
+<div id="schedModal" class="schedmodal" onclick="if(event.target===this)closeSched()">
+  <div class="schedbox" onclick="event.stopPropagation()">
+    <div class="between"><h3 id="schedTitle">定时</h3><button class="btn small ghost" onclick="closeSched()">关闭</button></div>
+    <div id="schedOffline" class="msg err hidden">设备离线：只能查看，不能修改定时/倒计时。请确保设备在线后重试。</div>
+    <div id="schedMeta" class="hint" style="margin:6px 0 10px"></div>
+    <div id="schedList"></div>
+    <div class="divider"></div>
+    <div id="schedForm">
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <label class="f" style="margin:0">时间</label><input id="schedTime" type="time" class="input" style="width:120px" value="08:00">
+        <label class="f" style="margin:0">动作</label><select id="schedState" class="input" style="width:90px"><option value="1">开</option><option value="0">关</option></select>
+        <label style="display:flex;gap:4px;align-items:center"><input id="schedEnabled" type="checkbox" checked> 启用</label>
+      </div>
+      <div class="hint" style="margin-top:8px">重复星期（不选=只执行一次）</div>
+      <div id="schedDays" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px">
+        <label><input type="checkbox" value="1"> 一</label><label><input type="checkbox" value="2"> 二</label><label><input type="checkbox" value="3"> 三</label>
+        <label><input type="checkbox" value="4"> 四</label><label><input type="checkbox" value="5"> 五</label><label><input type="checkbox" value="6"> 六</label><label><input type="checkbox" value="0"> 日</label>
+      </div>
+      <div class="row" style="margin-top:10px"><button class="btn small primary" id="schedSaveBtn" onclick="saveSched()">保存定时</button><button class="btn small ghost" onclick="resetSchedForm()">清空/新增</button><span class="hint" id="schedEditHint"></span></div>
+      <div class="msg" id="schedMsg"></div>
+      <div class="divider"></div>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <label class="f" style="margin:0">时区 TZ</label><input id="schedTz" class="input" style="width:110px" value="CST-8" placeholder="CST-8">
+        <label class="f" style="margin:0">NTP</label><input id="schedNtp" class="input" style="width:190px" value="ntp.aliyun.com" placeholder="ntp.aliyun.com">
+        <button class="btn small ghost" onclick="saveTimeCfg()">保存时间设置</button>
+      </div>
+      <div class="hint">时区使用 POSIX TZ 字符串：Asia/Shanghai 对应 <code>CST-8</code>。修改后设备会重新对时。</div>
+      <div class="divider"></div>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <label class="f" style="margin:0">倒计时</label><input id="cdMinutes" type="number" min="1" max="1440" class="input" style="width:100px" value="5"> 分钟
+        <select id="cdState" class="input" style="width:90px"><option value="1">后开</option><option value="0">后关</option></select>
+        <button class="btn small" onclick="startCountdown()">启动</button>
+        <span class="hint" id="cdRemain"></span>
+      </div>
+    </div>
+    <div class="hint" style="margin-top:10px">每路最多 8 条。设备为定时列表的权威来源；未完成 NTP 对时前不会执行定时（状态显示 time_synced=false）。断电期间错过的任务不补执行，重启后倒计时取消。</div>
+  </div>
+</div>
+<div id="qrModal" onclick="closeQr()"><div id="qrModalTitle" style="color:#e8eefc;font-weight:600"></div><div id="qrModalBox"></div><button class="btn small" onclick="event.stopPropagation();closeQr()">关闭</button></div>
 <div id="toast" class="toast"></div>
 
+<script src="/static/qrcode-generator.js"></script>
 <script>
 const API = '';
 const state = { token: localStorage.getItem('aurora_token') || '', user: null, devices: [], pending: [], ws: null, wsTimer: null, pollTimer: null };
@@ -199,9 +303,9 @@ async function api(path, opts = {}) {
 /* ---------------- auth ---------------- */
 function switchAuth(mode) {
   $('tabLogin').classList.toggle('active', mode === 'login');
-  $('tabReg').classList.toggle('active', mode === 'register');
-  $('regExtra').classList.toggle('hidden', mode !== 'register');
-  $('regPass2').classList.toggle('hidden', mode !== 'register');
+  if ($('tabReg')) $('tabReg').classList.toggle('active', mode === 'register');
+  if ($('regExtra')) $('regExtra').classList.toggle('hidden', mode !== 'register');
+  if ($('regPass2')) $('regPass2').classList.toggle('hidden', mode !== 'register');
   $('authTitle').textContent = mode === 'login' ? '登录控制台' : '注册新账号';
   $('authBtn').textContent = mode === 'login' ? '登录' : '注册并登录';
   $('authMsg').textContent = '';
@@ -229,6 +333,7 @@ async function logout(silent) {
   if (state.ws) { try { state.ws.close(); } catch {} state.ws = null; }
   if (state.pollTimer) { clearInterval(state.pollTimer); state.pollTimer = null; }
   $('appView').classList.add('hidden'); $('authView').classList.remove('hidden');
+  ['qrWifi','qrBind'].forEach(id => { const b = $(id); if (b) b.innerHTML = ''; });
   if (!silent) toast('已退出登录');
   switchAuth('login');
 }
@@ -262,25 +367,41 @@ function enterApp() {
 }
 
 function showView(v) {
-  for (const id of ['Devices', 'Add', 'About']) $('nav' + id).classList.toggle('active', 'view' + id === 'view' + id.charAt(0).toUpperCase() + v.slice(1));
-  for (const id of ['devices', 'add', 'about']) $('view' + id.charAt(0).toUpperCase() + id.slice(1)).classList.toggle('hidden', id !== v);
+  for (const id of ['devices', 'add', 'about', 'account']) $('view' + id.charAt(0).toUpperCase() + id.slice(1)).classList.toggle('hidden', id !== v);
+  $('navAccount').classList.toggle('active', v === 'account');
   $('navDevices').classList.toggle('active', v === 'devices');
   $('navAdd').classList.toggle('active', v === 'add');
   $('navAbout').classList.toggle('active', v === 'about');
-  $('pageTitle').textContent = v === 'devices' ? '设备列表' : (v === 'add' ? '添加设备' : '部署与接入');
-  $('pageSub').textContent = v === 'devices' ? '查看并远程控制你的 ESP32 继电器' : (v === 'add' ? '认领已联网的设备或输入认领令牌' : '服务地址、Home Assistant 与配网说明');
-  if (v === 'add') loadPending();
+  $('pageTitle').textContent = v === 'devices' ? '设备列表' : (v === 'add' ? '添加设备' : (v === 'account' ? '账号绑定' : '部署与接入'));
+  $('pageSub').textContent = v === 'devices' ? '查看并远程控制你的 ESP32 继电器' : (v === 'add' ? '认领归属当前账号的已签名设备' : (v === 'account' ? '设备首次配网时填写的绑定账号与令牌' : '服务地址、Home Assistant 与配网说明'));
+  if (v === 'add') { loadPending(); renderAddQr(); }
+  if (v === 'account') showBind();
 }
 
 async function loadDevices() {
   try {
     const d = await api('/api/devices');
-    state.devices = d.devices || [];
+    state.devices = (d.devices || []).map(hydrateDev);
     renderDevices();
   } catch (e) { toast(e.message, 'err'); }
 }
 async function refreshDevicesSilent() {
-  try { const d = await api('/api/devices'); state.devices = d.devices || []; renderDevices(); } catch {}
+  try { const d = await api('/api/devices'); state.devices = (d.devices || []).map(hydrateDev); renderDevices(); } catch {}
+}
+
+function hydrateDev(dev) {
+  const st = dev.state || {};
+  if (typeof dev.time_synced === 'undefined') dev.time_synced = !!st.time_synced;
+  if (!dev.time) dev.time = st.time || '';
+  if (!dev.tz) dev.tz = st.tz || '';
+  if (!dev.ntp) dev.ntp = st.ntp || '';
+  if (!Array.isArray(dev.schedules)) dev.schedules = Array.isArray(st.schedules) ? st.schedules : [];
+  if (!Array.isArray(dev.countdowns)) dev.countdowns = Array.isArray(st.countdowns) ? st.countdowns : [];
+  return dev;
+}
+function devChannels(dev) {
+  if (Array.isArray(dev.channels) && dev.channels.length) return dev.channels;
+  return [{ ch: 1, relay: !!dev.relay, desired: !!dev.desired, mode: dev.mode || 'toggle', pulse_ms: dev.pulse_ms || 1000, name: '' }];
 }
 
 function renderDevices() {
@@ -288,53 +409,81 @@ function renderDevices() {
   $('devicesEmpty').classList.toggle('hidden', state.devices.length > 0);
   if (!state.devices.length) { grid.innerHTML = ''; return; }
   grid.innerHTML = state.devices.map(dev => {
-    const on = !!dev.relay;
-    const mode = dev.mode || 'toggle';
     const src = (dev.state && dev.state.source) ? dev.state.source : '';
+    const chs = devChannels(dev);
+    const anyOn = chs.some(c => c.relay);
+    const blocks = chs.map(c => {
+      const ch = c.ch;
+      const on = !!c.relay;
+      const mode = c.mode || 'toggle';
+      const nm = (c.name || dev.channel_names && dev.channel_names[String(ch)] || ('通道' + ch));
+      const cname = '继电器控制台通道' + ch;
+      return `
+      <div class="chblock" data-ch="${ch}">
+        <div class="chhead">
+          <div class="chtitle"><span class="lamp ${on ? 'on' : ''}" style="width:22px;height:22px;flex:0 0 22px;box-shadow:none"></span>
+            <span class="cname" title="点击修改通道名称" onclick="renameChannel('${esc(dev.id)}','${ch}','${esc(nm).replace(/'/g, "\\'")}')">${esc(nm)}</span>
+            <span class="chmeta">CH${ch}</span></div>
+          <span class="pill ${on ? 'ok' : 'off'}"><span class="d"></span>${on ? '吸合' : '释放'}</span>
+        </div>
+        <div class="chrow">
+          <button class="btn small ${on ? 'primary' : ''}" onclick="control('${esc(dev.id)}','toggle',${ch})">${mode === 'momentary' ? '点动一下' : '切换'}</button>
+          <button class="btn small" onclick="control('${esc(dev.id)}','on',${ch})">${mode === 'momentary' ? '脉冲开' : '开'}</button>
+          <button class="btn small" onclick="control('${esc(dev.id)}','off',${ch})">关</button>
+          <button class="btn small" onclick="control('${esc(dev.id)}','pulse',${ch})">点动脉冲</button>
+          <button class="btn small ghost" onclick="openSched('${esc(dev.id)}',${ch})">定时<span id="schedCount-${esc(dev.id)}-${ch}"></span></button>
+        </div>
+        <div class="chcfg">
+          <div class="seg">
+            <button class="${mode === 'toggle' ? 'sel' : ''}" onclick="setMode('${esc(dev.id)}','toggle',${ch})">切换</button>
+            <button class="${mode === 'momentary' ? 'sel warm' : ''}" onclick="setMode('${esc(dev.id)}','momentary',${ch})">点动</button>
+          </div>
+          <span class="hint">脉宽</span>
+          <input class="input" type="number" min="100" max="600000" step="100" value="${Number(c.pulse_ms || 1000)}" onchange="setPulse('${esc(dev.id)}', this.value, ${ch})"> <span class="hint">ms</span>
+        </div>
+      </div>`;
+    }).join('');
     return `
     <div class="card" data-id="${esc(dev.id)}">
       <div class="between">
-        <div><h3>${esc(dev.name)}</h3><div class="meta">${esc(dev.id)} · ${esc(dev.model || '')} · fw ${esc(dev.fw || '')}</div></div>
+        <div><h3>${esc(dev.name)}</h3><div class="meta">${esc(dev.id)} · ${esc(dev.model || '')} · fw ${esc(dev.fw || '')} · ${chs.length} 路</div></div>
         <span class="pill ${dev.online ? 'ok' : 'off'}"><span class="d"></span>${dev.online ? '在线' : '离线'}</span>
       </div>
-      <div class="devstate">
-        <div class="lamp ${on ? 'on' : ''}" id="lamp-${esc(dev.id)}"></div>
-        <div><div class="big">${on ? '继电器吸合 (ON)' : '继电器释放 (OFF)'}</div>
-        <div class="hint">GPIO 低电平触发 · 掉电记忆${src ? ' · 来源 ' + esc(src) : ''}</div></div>
-      </div>
-      <div class="seg" style="margin-bottom:10px">
-        <button class="${on ? 'sel' : ''}" onclick="control('${esc(dev.id)}','toggle')">${mode === 'momentary' ? '点动一下' : '切换状态'}</button>
-        <button class="" onclick="control('${esc(dev.id)}','on')">${mode === 'momentary' ? '吸合' : '强制开'}</button>
-        <button class="" onclick="control('${esc(dev.id)}','off')">释放/关</button>
-      </div>
-      <label class="f">工作模式</label>
-      <div class="seg">
-        <button class="${mode === 'toggle' ? 'sel' : ''}" onclick="setMode('${esc(dev.id)}','toggle')">切换 (自锁)</button>
-        <button class="${mode === 'momentary' ? 'sel warm' : ''}" onclick="setMode('${esc(dev.id)}','momentary')">点动 (脉冲)</button>
-      </div>
-      <div class="row" style="margin-top:10px">
-        <span class="hint">点动脉冲</span>
-        <input class="input" style="width:110px;padding:6px 8px" type="number" min="100" max="600000" step="100" value="${Number(dev.pulse_ms || 1000)}" onchange="setPulse('${esc(dev.id)}', this.value)"> <span class="hint">ms</span>
-        <span style="flex:1"></span>
-        <button class="btn small ghost" onclick="renameDevice('${esc(dev.id)}','${esc(dev.name)}')">改名</button>
+      <div class="hint" style="margin-top:8px">默认高电平触发（RELAY_ACTIVE_LOW=false）· 每路独立掉电记忆 · 上电先关闭再按记忆恢复${src ? ' · 状态来源 ' + esc(src) : ''}</div>
+      <div class="chgrid">${blocks}</div>
+      <div class="row" style="margin-top:10px;justify-content:flex-end">
+        <button class="btn small ghost" onclick="renameDevice('${esc(dev.id)}','${esc(dev.name)}')">设备改名</button>
         <button class="btn small danger" onclick="deleteDevice('${esc(dev.id)}','${esc(dev.name)}')">删除</button>
       </div>
     </div>`;
   }).join('');
+  refreshSchedBadges();
 }
 
-async function control(id, action) {
-  try { await api('/api/devices/' + id + '/control', { method: 'POST', body: JSON.stringify({ action }) }); }
+async function control(id, action, ch = 1) {
+  const chs = devChannels(state.devices.find(d => d.id === id) || {});
+  const c = chs.find(x => x.ch === ch) || { pulse_ms: 1000 };
+  const body = { action, ch };
+  try {
+    await api('/api/devices/' + id + '/control', { method: 'POST', body: JSON.stringify(body) });
+  }
   catch (e) { toast(e.message, 'err'); }
 }
-async function setMode(id, mode) {
-  try { await api('/api/devices/' + id + '/control', { method: 'POST', body: JSON.stringify({ action: 'mode', mode }) }); }
+async function setMode(id, mode, ch = 1) {
+  try { await api('/api/devices/' + id + '/control', { method: 'POST', body: JSON.stringify({ action: 'mode', mode, ch }) }); }
   catch (e) { toast(e.message, 'err'); }
 }
-async function setPulse(id, ms) {
+async function setPulse(id, ms, ch = 1) {
   ms = parseInt(ms, 10); if (!isFinite(ms)) return;
-  try { await api('/api/devices/' + id + '/control', { method: 'POST', body: JSON.stringify({ action: 'pulse_ms', ms }) }); }
+  try { await api('/api/devices/' + id + '/control', { method: 'POST', body: JSON.stringify({ action: 'pulse_ms', ms, ch }) }); }
   catch (e) { toast(e.message, 'err'); }
+}
+async function renameChannel(id, ch, oldName) {
+  const name = prompt('通道 ' + ch + ' 名称', oldName); if (name === null) return;
+  try {
+    await api('/api/devices/' + id, { method: 'PATCH', body: JSON.stringify({ channel_names: { [String(ch)]: name } }) });
+    toast('通道名称已更新', 'ok'); loadDevices();
+  } catch (e) { toast(e.message, 'err'); }
 }
 async function renameDevice(id, oldName) {
   const name = prompt('设备名称', oldName); if (!name) return;
@@ -347,13 +496,68 @@ async function deleteDevice(id, name) {
   catch (e) { toast(e.message, 'err'); }
 }
 
+/* ---------------- 扫码配网 QR (本地生成) ---------------- */
+const WIFI_QR_PAYLOAD = 'WIFI:T:WPA;S:KernoQ-RELAY;P:kernoq1234;;';
+function qrPayloadBind(owner, token) { return 'http://192.168.4.1/#owner=' + encodeURIComponent(owner) + '&bind=' + encodeURIComponent(token); }
+
+function makeQrCanvas(text, targetId) {
+  const box = $(targetId); if (!box) return null;
+  box.innerHTML = '';
+  if (typeof qrcode !== 'function') { box.innerHTML = '<div class="hint" style="color:#a33">二维码组件未加载</div>'; return null; }
+  const qr = qrcode(0, 'M');          // 0 = auto version, M error correction
+  qr.addData(text); qr.make();
+  const n = qr.getModuleCount(); const cell = 6; const quiet = 4;
+  const size = (n + quiet * 2) * cell;
+  const cv = document.createElement('canvas'); cv.width = size; cv.height = size;
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, size, size);
+  ctx.fillStyle = '#000000';
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) ctx.fillRect((c + quiet) * cell, (r + quiet) * cell, cell, cell);
+  cv.setAttribute('data-payload', text);
+  box.appendChild(cv);
+  return cv;
+}
+
+async function renderAddQr() {
+  try {
+    // QR ①: Wi-Fi only (public payload, no secret)
+    makeQrCanvas(WIFI_QR_PAYLOAD, 'qrWifi');
+    // QR ②: only the authenticated owner's current binding token, fetched fresh
+    const b = await api('/api/account/bind-token');
+    const tok = b.exists ? b.token : '';
+    $('qrMsg').className = 'msg';
+    if (!tok) { $('qrMsg').textContent = '尚未生成绑定令牌'; $('qrBind').innerHTML = '<div class="hint" style="color:#334">暂无令牌</div>'; return; }
+    makeQrCanvas(qrPayloadBind(b.owner || state.user.username, tok), 'qrBind');
+    // keep the account view in sync when the token was lazily created
+    if ($('bindToken')) { $('bindToken').value = tok; $('bindOwner').textContent = b.owner || state.user.username; }
+  } catch (e) { $('qrMsg').className = 'msg err'; $('qrMsg').textContent = '生成二维码失败: ' + e.message; }
+}
+
+function qrCanvasFrom(targetId) { const box = $(targetId); return box ? box.querySelector('canvas') : null; }
+function qrZoom(targetId, kind) {
+  const src = qrCanvasFrom(targetId); if (!src) { toast('二维码尚未生成', 'err'); return; }
+  $('qrModalTitle').textContent = kind === 'wifi' ? '① 连接热点 KernoQ-RELAY' : '② 绑定账号（仅本人可见，请勿外传）';
+  const box = $('qrModalBox'); box.innerHTML = '';
+  const cv = document.createElement('canvas'); cv.width = src.width; cv.height = src.height; cv.getContext('2d').drawImage(src, 0, 0);
+  box.appendChild(cv); $('qrModal').style.display = 'flex';
+}
+function closeQr() { $('qrModal').style.display = 'none'; $('qrModalBox').innerHTML = ''; }
+function qrDownload(targetId, filename) {
+  const src = qrCanvasFrom(targetId); if (!src) { toast('二维码尚未生成', 'err'); return; }
+  // Render at high resolution for printing/download
+  const scale = 4; const out = document.createElement('canvas'); out.width = src.width * scale; out.height = src.height * scale;
+  const c = out.getContext('2d'); c.imageSmoothingEnabled = false; c.drawImage(src, 0, 0, out.width, out.height);
+  const a = document.createElement('a'); a.download = filename; a.href = out.toDataURL('image/png'); document.body.appendChild(a); a.click(); a.remove();
+  toast('已下载 ' + filename, 'ok');
+}
+
 /* ---------------- pending / add ---------------- */
 async function loadPending() {
   try { const d = await api('/api/devices/pending'); state.pending = d.pending || []; renderPending(); } catch {}
 }
 function renderPending() {
   const box = $('pendingList');
-  if (!state.pending.length) { box.innerHTML = '<div class="hint" style="padding:10px 0">暂无新设备。请先按设备页面提示完成 Wi-Fi 配网。</div>'; return; }
+  if (!state.pending.length) { box.innerHTML = '<div class="hint" style="padding:10px 0">当前账号暂无待认领设备。设备需在配网页/BLE 里配置本账号的绑定令牌，联网后才会出现在这里。</div>'; return; }
   box.innerHTML = state.pending.map(p => `
     <div class="between" style="padding:10px 12px;border:1px solid var(--line);border-radius:12px;margin-bottom:8px">
       <div><b>${esc(p.name || p.id)}</b><div class="meta">${esc(p.id)} · fw ${esc(p.fw || '')} · IP ${esc(p.ip || '')}</div></div>
@@ -363,26 +567,150 @@ function renderPending() {
 async function claimAuto(id) {
   $('pendMsg').className = 'msg'; $('pendMsg').textContent = '认领中…';
   const p = state.pending.find(x => x.id === id) || {};
-  const token = p.claim_token || p.token || '';
   try {
-    const r = await api('/api/devices/add', { method: 'POST', body: JSON.stringify({ device_id: id, name: p.name || null, claim_token: token }) });
+    const r = await api('/api/devices/add', { method: 'POST', body: JSON.stringify({ device_id: id, name: p.name || null }) });
     $('pendMsg').textContent = '认领成功：' + r.device.name; toast('设备已绑定到当前账号', 'ok');
     await loadDevices(); await loadPending(); showView('devices');
   } catch (e) { $('pendMsg').className = 'msg err'; $('pendMsg').textContent = e.message; }
 }
 async function claimManual() {
-  const id = $('addId').value.trim(); const tok = $('addToken').value.trim(); const name = $('addName').value.trim();
+  const id = $('addId').value.trim(); const name = $('addName').value.trim();
   const msg = $('addMsg'); msg.className = 'msg'; msg.textContent = '';
   if (!id) { msg.className = 'msg err'; msg.textContent = '请输入设备 ID'; return; }
   const p = state.pending.find(x => x.id === id);
-  if (!p) { msg.className = 'msg err'; msg.textContent = '云端未发现该设备，请确认设备已联网并正在广播认领请求'; return; }
-  if (tok && tok !== (p.claim_token || p.token || '')) { msg.className = 'msg err'; msg.textContent = '认领令牌与设备广播不一致，请核对设备热点页面'; return; }
+  if (!p) { msg.className = 'msg err'; msg.textContent = '云端未发现归属当前账号的待认领设备，请确认设备已配置本账号的绑定令牌并联网'; return; }
   msg.textContent = '认领中…';
   try {
-    const r = await api('/api/devices/add', { method: 'POST', body: JSON.stringify({ device_id: id, name: name || null, claim_token: tok || null }) });
+    const r = await api('/api/devices/add', { method: 'POST', body: JSON.stringify({ device_id: id, name: name || null }) });
     msg.textContent = '认领成功：' + r.device.name; toast('设备已绑定', 'ok');
     await loadDevices(); await loadPending(); showView('devices');
   } catch (e) { msg.className = 'msg err'; msg.textContent = e.message; }
+}
+
+/* ---------------- 定时 / 倒计时 ---------------- */
+const DAY_NAMES = ['日','一','二','三','四','五','六'];
+state.schedOpen = null;   // {id, ch, editingId}
+
+function devSchedules(dev, ch) { return (dev.schedules || []).filter(x => Number(x.ch) === Number(ch)); }
+function schedSummary(dev, ch) {
+  const list = devSchedules(dev, ch);
+  const n = list.length;
+  return n ? ' ' + n : '';
+}
+function refreshSchedBadges() {
+  for (const dev of state.devices) {
+    const chs = devChannels(dev);
+    for (const c of chs) {
+      const el = document.getElementById(`schedCount-${dev.id}-${c.ch}`);
+      if (el) el.textContent = schedSummary(dev, c.ch);
+    }
+  }
+}
+function fmtNext(ts) {
+  if (!ts) return '未排期';
+  const d = new Date(Number(ts) * 1000);
+  if (isNaN(d.getTime())) return '未排期';
+  return d.toLocaleString('zh-CN', { hour12: false });
+}
+function daysLabel(days) {
+  if (!days || !days.length) return '仅一次';
+  return days.map(d => '周' + DAY_NAMES[Number(d) % 7]).join('、');
+}
+function openSched(id, ch) {
+  const dev = state.devices.find(d => d.id === id);
+  if (!dev) return;
+  state.schedOpen = { id, ch, editingId: null };
+  $('schedTitle').textContent = `${dev.name} · 通道 ${ch} 定时`;
+  $('schedOffline').classList.toggle('hidden', !!dev.online);
+  $('schedForm').style.opacity = dev.online ? '1' : '.5';
+  $('schedForm').style.pointerEvents = dev.online ? 'auto' : 'none';
+  resetSchedForm();
+  renderSched();
+  $('schedModal').style.display = 'flex';
+}
+function closeSched() { $('schedModal').style.display = 'none'; state.schedOpen = null; }
+function resetSchedForm() {
+  $('schedTime').value = '08:00'; $('schedState').value = '1'; $('schedEnabled').checked = true;
+  document.querySelectorAll('#schedDays input').forEach(x => x.checked = false);
+  state.schedOpen.editingId = null; $('schedEditHint').textContent = ''; $('schedMsg').textContent = '';
+}
+function editSched(item) {
+  const o = state.schedOpen; if (!o) return;
+  o.editingId = item.id;
+  $('schedTime').value = item.time || '08:00';
+  $('schedState').value = item.state ? '1' : '0';
+  $('schedEnabled').checked = !!item.enabled;
+  const days = item.days || [];
+  document.querySelectorAll('#schedDays input').forEach(x => x.checked = days.map(String).includes(x.value));
+  $('schedEditHint').textContent = `正在编辑 #${item.id}`;
+}
+function renderSched() {
+  const o = state.schedOpen; if (!o) return;
+  const dev = state.devices.find(d => d.id === o.id); if (!dev) return closeSched();
+  const list = devSchedules(dev, o.ch);
+  const cd = (dev.countdowns || []).find(x => Number(x.ch) === Number(o.ch));
+  if ($('schedTz') && document.activeElement !== $('schedTz')) $('schedTz').value = dev.tz || 'CST-8';
+  if ($('schedNtp') && document.activeElement !== $('schedNtp')) $('schedNtp').value = dev.ntp || 'ntp.aliyun.com';
+  $('schedMeta').textContent = `设备时间：${dev.time || '--'} · 对时：${dev.time_synced ? '已同步' : '未同步（定时不会执行）'} · 时区 ${dev.tz || 'CST-8'} · NTP ${dev.ntp || '-'}`;
+  $('cdRemain').textContent = cd ? `剩余 ${Math.max(0, Math.round(cd.remaining))} 秒，将${cd.state ? '开' : '关'}` : '无进行中的倒计时';
+  const box = $('schedList');
+  if (!list.length) { box.innerHTML = '<div class="hint" style="padding:8px 0">该通道暂无定时，使用下方表单新增（最多 8 条）。</div>'; refreshSchedBadges(); return; }
+  box.innerHTML = list.sort((a, b) => String(a.time).localeCompare(String(b.time))).map(it => `
+    <div class="scheditem ${it.enabled ? '' : 'off'}">
+      <div class="between"><div><b>${esc(it.time)}</b> · ${it.state ? '开' : '关'} · ${esc(daysLabel(it.days))}
+        <span class="meta"> · ${it.enabled ? '已启用' : '已停用'} · 下次 ${esc(fmtNext(it.next))}</span></div>
+        <div class="row">
+          <button class="btn small" onclick='editSched(${JSON.stringify(it).replace(/'/g, "&#39;")})'>编辑</button>
+          <button class="btn small ghost" onclick="toggleSched(${it.id},${it.enabled ? 'false' : 'true'})">${it.enabled ? '停用' : '启用'}</button>
+          <button class="btn small danger" onclick="delSched(${it.id})">删除</button>
+        </div></div>
+    </div>`).join('');
+  refreshSchedBadges();
+}
+async function saveSched() {
+  const o = state.schedOpen; if (!o) return;
+  const dev = state.devices.find(d => d.id === o.id); if (!dev || !dev.online) { toast('设备离线，无法修改定时', 'err'); return; }
+  const time = $('schedTime').value;
+  if (!/^\d{2}:\d{2}$/.test(time)) { $('schedMsg').className = 'msg err'; $('schedMsg').textContent = '请选择时间'; return; }
+  const days = Array.from(document.querySelectorAll('#schedDays input:checked')).map(x => Number(x.value));
+  const body = { action: 'schedule_set', ch: o.ch, time, state: $('schedState').value === '1', days, enabled: $('schedEnabled').checked };
+  if (o.editingId) body.sched_id = String(o.editingId);
+  try {
+    await api('/api/devices/' + o.id + '/control', { method: 'POST', body: JSON.stringify(body) });
+    $('schedMsg').className = 'msg'; $('schedMsg').textContent = '已下发，等待设备确认…';
+    resetSchedForm();
+    setTimeout(() => { loadDevices(); }, 900);
+  } catch (e) { $('schedMsg').className = 'msg err'; $('schedMsg').textContent = e.message; }
+}
+async function delSched(id) {
+  const o = state.schedOpen; if (!o) return;
+  try { await api('/api/devices/' + o.id + '/control', { method: 'POST', body: JSON.stringify({ action: 'schedule_delete', ch: o.ch, sched_id: String(id) }) });
+    $('schedMsg').className = 'msg'; $('schedMsg').textContent = '已删除'; setTimeout(loadDevices, 700);
+  } catch (e) { $('schedMsg').className = 'msg err'; $('schedMsg').textContent = e.message; }
+}
+async function toggleSched(id, enabled) {
+  const o = state.schedOpen; if (!o) return;
+  try { await api('/api/devices/' + o.id + '/control', { method: 'POST', body: JSON.stringify({ action: 'schedule_set', ch: o.ch, sched_id: String(id), enabled }) });
+    $('schedMsg').className = 'msg'; $('schedMsg').textContent = enabled ? '已启用' : '已停用'; setTimeout(loadDevices, 700);
+  } catch (e) { $('schedMsg').className = 'msg err'; $('schedMsg').textContent = e.message; }
+}
+async function saveTimeCfg() {
+  const o = state.schedOpen; if (!o) return;
+  const dev = state.devices.find(d => d.id === o.id); if (!dev || !dev.online) { toast('设备离线，无法修改时间设置', 'err'); return; }
+  const tz = $('schedTz').value.trim(), ntp = $('schedNtp').value.trim();
+  if (!tz) { $('schedMsg').className='msg err'; $('schedMsg').textContent='时区不能为空'; return; }
+  try { await api('/api/devices/' + o.id + '/control', { method: 'POST', body: JSON.stringify({ action: 'config', ch: o.ch, tz, ntp }) });
+    $('schedMsg').className='msg'; $('schedMsg').textContent='时间设置已下发'; setTimeout(loadDevices, 900);
+  } catch (e) { $('schedMsg').className='msg err'; $('schedMsg').textContent=e.message; }
+}
+async function startCountdown() {
+  const o = state.schedOpen; if (!o) return;
+  const dev = state.devices.find(d => d.id === o.id); if (!dev || !dev.online) { toast('设备离线，无法启动倒计时', 'err'); return; }
+  const minutes = parseInt($('cdMinutes').value, 10);
+  if (!isFinite(minutes) || minutes < 1 || minutes > 1440) { $('schedMsg').className = 'msg err'; $('schedMsg').textContent = '倒计时分钟数 1..1440'; return; }
+  try { await api('/api/devices/' + o.id + '/control', { method: 'POST', body: JSON.stringify({ action: 'countdown', ch: o.ch, minutes, state: $('cdState').value === '1' }) });
+    $('schedMsg').className = 'msg'; $('schedMsg').textContent = '倒计时已启动'; setTimeout(loadDevices, 700);
+  } catch (e) { $('schedMsg').className = 'msg err'; $('schedMsg').textContent = e.message; }
 }
 
 /* ---------------- websocket ---------------- */
@@ -402,7 +730,7 @@ function connectWs() {
     if (m.type === 'state' || m.type === 'availability') {
       const dev = state.devices.find(d => d.id === m.device_id);
       if (dev) {
-        if (m.type === 'state') { dev.relay = m.relay; dev.desired = m.desired; dev.mode = m.mode; dev.pulse_ms = m.pulse_ms; dev.online = true; }
+        if (m.type === 'state') { dev.relay = m.relay; dev.desired = m.desired; dev.mode = m.mode; dev.pulse_ms = m.pulse_ms; dev.online = true; if (Array.isArray(m.channels)) dev.channels = m.channels; if (m.channel_count) dev.channel_count = m.channel_count; if (Array.isArray(m.schedules)) dev.schedules = m.schedules; if (Array.isArray(m.countdowns)) dev.countdowns = m.countdowns; if (typeof m.time_synced !== 'undefined') dev.time_synced = m.time_synced; if (m.time) dev.time = m.time; if (m.tz) dev.tz = m.tz; if (m.ntp) dev.ntp = m.ntp; if (state.schedOpen && state.schedOpen.id === dev.id) renderSched(); }
         else dev.online = m.online;
         renderDevices();
       }
@@ -413,6 +741,34 @@ function connectWs() {
   state.wsPing = setInterval(() => { try { if (ws.readyState === 1) ws.send('ping'); } catch {} }, 20000);
 }
 
+/* ---------------- 账号绑定 ---------------- */
+async function showBind() {
+  try {
+    const b = await api('/api/account/bind-token');
+    $('bindOwner').textContent = b.owner || state.user.username;
+    $('bindToken').value = b.exists ? b.token : '';
+    if (!b.exists) $('bMsg').textContent = '尚未生成，点击“显示 / 生成”创建。';
+    else if (!b.issued_now) { $('bMsg').className = 'msg'; $('bMsg').textContent = ''; }
+  } catch (e) { $('bMsg').className = 'msg err'; $('bMsg').textContent = e.message; }
+}
+async function copyBind() {
+  const t = $('bindToken').value;
+  if (!t) { toast('请先点击“显示 / 生成”', 'err'); return; }
+  try { await navigator.clipboard.writeText(t); toast('绑定令牌已复制', 'ok'); }
+  catch { $('bindToken').select(); document.execCommand('copy'); toast('已选择并复制', 'ok'); }
+}
+async function resetBind() {
+  if (!confirm('重置绑定令牌？旧令牌将立即失效（已绑定设备不受影响；未认领设备需要在配网页重新填写新令牌）。')) return;
+  try {
+    const b = await api('/api/account/bind-token/reset', { method: 'POST', body: '{}' });
+    $('bindToken').value = b.token || '';
+    $('bindOwner').textContent = b.owner || state.user.username;
+    $('bMsg').className = 'msg'; $('bMsg').textContent = '已重置并生成新令牌';
+    renderAddQr();
+    toast('绑定令牌已重置', 'ok');
+  } catch (e) { $('bMsg').className = 'msg err'; $('bMsg').textContent = e.message; }
+}
+
 /* ---------------- toast ---------------- */
 let toastTimer = null;
 function toast(text, kind) {
@@ -420,6 +776,7 @@ function toast(text, kind) {
   clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.className = 'toast ' + (kind || ''); }, 2600);
 }
 
+setInterval(() => { if (state.schedOpen) { const d = state.devices.find(x => x.id === state.schedOpen.id); if (d) { const cd = (d.countdowns||[]).find(x => Number(x.ch)===Number(state.schedOpen.ch)); if (cd) { cd.remaining = Math.max(0, Number(cd.remaining) - 1); $('cdRemain').textContent = `剩余 ${Math.round(cd.remaining)} 秒，将${cd.state?'开':'关'}`; } } } }, 1000);
 switchAuth('login');
 boot();
 </script>

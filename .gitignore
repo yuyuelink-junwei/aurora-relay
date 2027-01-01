@@ -20,7 +20,8 @@ venv/
 .piolibdeps/
 firmware/.pio/
 
-# 打包产物保留在 dist/（供 Release 与下载）
+# 打包产物（发布时可用 dist/ 下的预构建包，或忽略）
+dist/
 *.tgz
 
 # 编辑器/系统

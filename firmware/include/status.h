@@ -10,3 +10,5 @@ void mqttLoop();
 void mqttReconnect();
 String deviceIdString();
 String deviceTokenString();
+// Drop current MQTT session, regenerate a nonce and re-publish the signed claim (used after binding changes).
+void statusReconnectClaim();

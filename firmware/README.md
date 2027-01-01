@@ -45,3 +45,14 @@ Arduino IDE 用户请使用同仓库 `dist/aurora-relay-arduino-ide.zip` 中的�
 
 - Arduino ESP32 core 3.x 与 4.0.0 均可编译（BLE 库在 4.x 换了新 API，`main.cpp` 中用 `ESP_ARDUINO_VERSION_MAJOR` 做条件分支）
 - PlatformIO 使用 `espressif32@6.9.0`（Arduino core 2.0.17），库：`PubSubClient@^2.8`、`ArduinoJson@^7.3.0`
+
+
+## 定时与倒计时（v1.2.0）
+
+- 每路最多 8 条定时（`SCHED_MAX_PER_CHANNEL`），NVS 命名空间 `sched` 持久化（`c1..c4` JSON 字符串）
+- NTP：`ntp.aliyun.com`，时区默认 `CST-8`（Asia/Shanghai），可通过 `config` 命令或本地配网页 `/api/config` 修改（存 NVS 的 `tz`/`ntp`）
+- 未对时成功前 `scheduleTimeSynced()` 返回 false，状态上报 `time_synced=false`，不执行任何定时；每分钟对时成功后匹配 `HH:MM` + 星期位（bit0=周日…bit6=周六，0=仅一次）触发，并用 minuteKey 保证同一分钟只触发一次；一次性的执行后自动停用
+- 断电期间错过的分钟不补执行；倒计时在 RAM 中（`millis()`），重启后取消；手动开关不取消定时
+- MQTT 命令：`{"action":"schedule_set","ch":1,"sched_id":"1","enabled":true,"time":"08:30","state":true,"days":[1,2]}`（无 `sched_id` 自动分配，只带 `enabled` 时局部启停）；`{"action":"schedule_delete","ch":1,"sched_id":"1"}`；`{"action":"countdown","ch":1,"minutes":5,"state":true}`；`{"action":"config","tz":"CST-8","ntp":"ntp.aliyun.com"}`
+- 状态 JSON 增加 `time_synced/time/tz/ntp/schedules[]/countdowns[]`，并另发 retain 主题 `aurora/d/{id}/schedules`（设备为权威来源）；PubSubClient 缓冲调至 4096
+- 本地配网页「时间与定时」可查看当前时间/对时状态，并修改时区与 NTP

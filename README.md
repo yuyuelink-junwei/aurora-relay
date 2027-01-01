@@ -1,6 +1,6 @@
 # AuroraRelay
 
-[![GitHub Release](https://img.shields.io/github/v/release/yuyuelink-junwei/aurora-relay?label=release)](https://github.com/yuyuelink-junwei/aurora-relay/releases)
+[![GitHub Release](https://img.shields.io/github/v/release/YOUR_GITHUB_USER/aurora-relay?label=release)](https://github.com/YOUR_GITHUB_USER/aurora-relay/releases)
 
 > **中文** | [English](#english)
 
@@ -35,7 +35,7 @@
 ### 快速开始
 
 ```bash
-git clone https://github.com/yuyuelink-junwei/aurora-relay.git
+git clone https://github.com/YOUR_GITHUB_USER/aurora-relay.git
 cd aurora-relay
 sudo bash deploy/install.sh
 ```
@@ -51,11 +51,18 @@ sudo bash deploy/install.sh
 
 ### 仓库不含任何真实凭据
 
-`AURORA_JWT_SECRET`、`AURORA_MQTT_ADMIN_PASS`、`AURORA_HA_TOKEN` 以及所有用户/设备密码均为安装时随机生成或由使用者自行设置；文档中的 `***`、`<yuyuelink-junwei>`、`YOUR_SERVER_IP` 均为占位符。
+`AURORA_JWT_SECRET`、`AURORA_MQTT_ADMIN_PASS`、`AURORA_HA_TOKEN` 以及所有用户/设备密码均为安装时随机生成或由使用者自行设置；文档中的 `***`、`<YOUR_GITHUB_USER>`、`YOUR_SERVER_IP` 均为占位符。
 
 ---
 
 <a name="english"></a>
+
+### 定时与倒计时（v1.2.0）
+- 每路最多 8 条定时：`HH:MM`、动作开/关、重复星期（不选=仅一次）；支持编辑/启用/停用/删除
+- 倒计时：N 分钟后开或关（重启后取消）；定时任务存 NVS 断电不丢；NTP 对时（默认 `ntp.aliyun.com`、时区 `CST-8` 即可在网页修改），未对时前不执行定时并上报 `time_synced=false`
+- 协议：`{"action":"schedule_set|schedule_delete|countdown","ch":1,...}`，状态 JSON 含 `schedules/countdowns/time/time_synced/tz/ntp`，并有独立 retain 主题 `aurora/d/{id}/schedules`
+- 继电器默认高电平触发（`RELAY_ACTIVE_LOW=false`），上电先关闭按记忆恢复；热点固定 `KernoQ-RELAY` / `kernoq1234`
+
 ## English
 
 **AuroraRelay** is an end-to-end IoT relay solution for ESP32: firmware, a commercial cloud backend, a web console and automatic Home Assistant integration.
@@ -87,7 +94,7 @@ sudo bash deploy/install.sh
 ### Quick start
 
 ```bash
-git clone https://github.com/yuyuelink-junwei/aurora-relay.git
+git clone https://github.com/YOUR_GITHUB_USER/aurora-relay.git
 cd aurora-relay
 sudo bash deploy/install.sh
 ```
@@ -103,7 +110,7 @@ After installation: `http://<SERVER_IP>:8000/app` (console), `http://<SERVER_IP>
 
 ### No real credentials in this repository
 
-`AURORA_JWT_SECRET`, `AURORA_MQTT_ADMIN_PASS`, `AURORA_HA_TOKEN` and all user/device passwords are generated at install time or set by the operator. `***`, `<yuyuelink-junwei>` and `YOUR_SERVER_IP` in the docs are placeholders.
+`AURORA_JWT_SECRET`, `AURORA_MQTT_ADMIN_PASS`, `AURORA_HA_TOKEN` and all user/device passwords are generated at install time or set by the operator. `***`, `<YOUR_GITHUB_USER>` and `YOUR_SERVER_IP` in the docs are placeholders.
 
 ## License
 

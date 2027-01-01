@@ -11,9 +11,9 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import select
 
-from . import __version__, broker, ha
+from . import __version__, binding, broker, ha
 from .config import get_settings
-from .db import Device, EventLog, SessionLocal, User, init_db
+from .db import Device, EventLog, PairNonce, SessionLocal, User, init_db
 from .mqtt_bridge import bridge
 from .schemas import (
     DeviceCreate, DeviceOut, DeviceUpdate, LoginRequest, RegisterRequest, TokenResponse,
@@ -77,13 +77,72 @@ def get_current_user(request: Request) -> User:
         return user
 
 
+def _parse_channels(d: Device) -> list:
+    """Current channel state list for a device, length == channel_count.
+
+    The device-reported list is authoritative; legacy rows without channels_json
+    fall back to a single channel built from the top-level columns.
+    """
+    count = max(1, int(d.channel_count or 1))
+    try:
+        stored = json.loads(d.channels_json or "[]")
+    except Exception:
+        stored = []
+    by_ch = {}
+    if isinstance(stored, list):
+        for c in stored:
+            try:
+                by_ch[int(c.get("ch"))] = c
+            except Exception:
+                continue
+    relay_default = bool(d.relay)
+    mode_default = d.mode or "toggle"
+    pulse_default = int(d.pulse_ms or 1000)
+    desired_default = bool(d.desired)
+    out = []
+    for ch in range(1, count + 1):
+        c = by_ch.get(ch)
+        if c is None:
+            c = {"ch": ch, "relay": relay_default if ch == 1 else False,
+                 "desired": desired_default if ch == 1 else False,
+                 "mode": mode_default if ch == 1 else "toggle",
+                 "pulse_ms": pulse_default if ch == 1 else 1000}
+        out.append({
+            "ch": ch,
+            "relay": bool(c.get("relay", False)),
+            "desired": bool(c.get("desired", c.get("relay", False))),
+            "mode": "momentary" if c.get("mode") == "momentary" else "toggle",
+            "pulse_ms": int(c.get("pulse_ms", pulse_default)),
+        })
+    return out
+
+
+def _parse_channel_names(d: Device) -> dict:
+    try:
+        names = json.loads(d.channel_names_json or "{}")
+        if isinstance(names, dict):
+            return {str(k): str(v)[:32] for k, v in names.items() if str(v).strip()}
+    except Exception:
+        pass
+    return {}
+
+
 def _device_out(d: Device) -> DeviceOut:
+    channels = _parse_channels(d)
+    names = _parse_channel_names(d)
+    ch_out = []
+    for c in channels:
+        c2 = dict(c)
+        c2["name"] = names.get(str(c["ch"]), "")
+        ch_out.append(c2)
+    first = ch_out[0] if ch_out else {"relay": bool(d.relay), "desired": bool(d.desired), "mode": d.mode or "toggle", "pulse_ms": d.pulse_ms or 1000}
     return DeviceOut(
         id=d.id, name=d.name, model=d.model, fw=d.fw, online=bool(d.online),
-        relay=bool(d.relay), desired=bool(d.desired), mode=d.mode or "toggle",
-        pulse_ms=d.pulse_ms or 1000, created_at=d.created_at,
+        relay=bool(first["relay"]), desired=bool(first["desired"]), mode=first["mode"],
+        pulse_ms=first["pulse_ms"], created_at=d.created_at,
         state=json.loads(d.last_state_json or "{}"),
         mqtt_user=d.mqtt_user, ha_discovery_published=bool(d.ha_discovery_published),
+        channel_count=max(1, int(d.channel_count or 1)), channels=ch_out, channel_names=names,
     )
 
 
@@ -149,6 +208,8 @@ async def status():
 # ---------------------------------------------------------------------------
 @app.post("/api/auth/register", response_model=TokenResponse)
 async def register(req: RegisterRequest):
+    if not get_settings().allow_registration:
+        raise HTTPException(403, "开放注册已关闭，请联系管理员")
     username = req.username.strip()
     if len(username) < 3 or len(username) > 32:
         raise HTTPException(400, "用户名长度需为 3-32 个字符")
@@ -188,6 +249,54 @@ async def me(user: User = Depends(get_current_user)):
 
 
 # ---------------------------------------------------------------------------
+# Account binding token (Step B). Shown/copyable only to the logged-in owner;
+# reset invalidates the old token immediately (devices need the new token to claim).
+# ---------------------------------------------------------------------------
+def _bind_token_out(user: User) -> dict:
+    tok = binding.decrypt_token(user.bind_token_enc or "")
+    return {"exists": bool(tok), "owner": user.username, "token": tok,
+            "created_at": user.bind_token_created_at}
+
+
+def _issue_bind_token(db, user: User) -> dict:
+    tok = binding.new_bind_token()
+    user.bind_token_enc = binding.encrypt_token(tok)
+    user.bind_token_created_at = __import__("datetime").datetime.now(__import__("datetime").timezone.utc)
+    db.commit()
+    return _bind_token_out(user)
+
+
+@app.get("/api/account/bind-token")
+async def get_bind_token(user: User = Depends(get_current_user)):
+    with SessionLocal() as db:
+        u = db.get(User, user.id)
+        # Lazily create a token on first view so every account has one.
+        if not u.bind_token_enc:
+            return _issue_bind_token(db, u)
+        return _bind_token_out(u)
+
+
+@app.post("/api/account/bind-token/reset")
+async def reset_bind_token(user: User = Depends(get_current_user)):
+    with SessionLocal() as db:
+        u = db.get(User, user.id)
+        out = _issue_bind_token(db, u)
+        _log(db, None, u.id, "bind_token_reset", "")
+        db.commit()
+        return out
+
+
+@app.get("/api/account/binding-info")
+async def binding_info(user: User = Depends(get_current_user)):
+    """Non-secret summary used by the console binding panel."""
+    with SessionLocal() as db:
+        u = db.get(User, user.id)
+        tok = binding.decrypt_token(u.bind_token_enc or "")
+        return {"owner": u.username, "exists": bool(tok), "token_hint": (tok[:4] + "…" + tok[-4:]) if tok else "",
+                "created_at": u.bind_token_created_at, "default_owner": get_settings().bind_owner_default}
+
+
+# ---------------------------------------------------------------------------
 # Device routes
 # ---------------------------------------------------------------------------
 @app.get("/api/devices")
@@ -199,53 +308,56 @@ async def list_devices(user: User = Depends(get_current_user)):
 
 @app.post("/api/devices/add")
 async def add_device(req: DeviceCreate, user: User = Depends(get_current_user)):
-    """Claim an already-discovered device and bind it to the current account.
+    """Claim a pending device that has proven ownership of THIS account's binding token.
 
-    The device must have published a pairing request (it is in
-    bridge.pending_devices()). We generate per-device MQTT credentials, write
-    the broker password/ACL, send the ack to the device, and publish HA
-    discovery.
+    The device must have published a signed claim {id, owner, nonce, sig} where
+    sig = HMAC-SHA256(bindToken, id|owner|nonce). The MQTT bridge has already
+    verified the signature and rejected replayed nonces before the device shows
+    up in pending_devices(owner). Here we enforce:
+      * the pending entry belongs to the caller's username (owner == user.username)
+      * the device is not already bound to any account
+      * the caller actually holds the same binding token (re-verify signature)
+    Then per-device MQTT credentials are generated, the broker is updated and the
+    credentials are sent to the device as an AES-256-GCM encrypted envelope keyed
+    by the account binding token (HKDF) and bound to the claim nonce.
     """
-    pending = {p.get("id"): p for p in bridge.pending_devices()}
     dev_id = req.device_id
     if not dev_id:
         raise HTTPException(400, "缺少设备 ID")
+    # Internal pending claims include the verified nonce (never returned by the public pending API).
+    pending = {p.get("id"): p for p in getattr(bridge, "_pending_claims", {}).values() if p.get("owner") == user.username}
+    with SessionLocal() as db:
+        existing = db.get(Device, dev_id)
+        if existing:
+            if existing.user_id == user.id:
+                raise HTTPException(409, "该设备已绑定到当前账号")
+            raise HTTPException(409, "该设备已被绑定，如需重新配对请先在设备上恢复出厂设置")
     if dev_id not in pending:
-        # Could already be claimed by someone else.
-        with SessionLocal() as db:
-            existing = db.get(Device, dev_id)
-            if existing:
-                raise HTTPException(409, "该设备已被认领，如需重新配对请先在设备上恢复出厂")
-        raise HTTPException(404, "未发现待配对的设备，请确认设备已联网并处于配网模式")
+        # Do not leak whether the device exists for another account.
+        raise HTTPException(404, "未发现归属当前账号的待绑定设备（设备需配置本账号的绑定令牌）")
     info = pending[dev_id]
-    claim_token = str(info.get("claim_token") or info.get("token") or "")
-    if info.get("legacy_claim"):
-        # Older firmware builds don't send a claim token; the device is on the
-        # local LAN and has no web-visible token, so a logged-in user on the
-        # same network may claim it by ID (the pair-ack is still only sent to
-        # the device's own MQTT client over its private ack topic).
-        pass
-    elif req.claim_token:
-        if not claim_token or req.claim_token.strip() != claim_token:
-            raise HTTPException(403, "认领令牌不匹配，请核对设备热点页面上的令牌")
-    elif not info.get("trusted_device"):
-        # The request arrived over the unauthenticated bootstrap channel, so
-        # ownership must be proven by the physical claim token when the user
-        # does not supply one. (The dashboard auto-fill supplies it.)
-        if claim_token:
-            raise HTTPException(403, "请输入设备热点页面上显示的认领令牌")
-
+    if info.get("owner") != user.username:
+        raise HTTPException(403, "该设备不属于当前账号")
+    nonce = str(info.get("nonce") or "")
+    sig = str(info.get("sig") or "")
+    with SessionLocal() as db:
+        u = db.get(User, user.id)
+        bind_token = binding.decrypt_token(u.bind_token_enc or "")
+        pnonce = db.scalar(select(PairNonce).where(PairNonce.nonce == nonce, PairNonce.device_id == dev_id, PairNonce.owner == user.username))
+    # Re-verify the signature against the CURRENT binding token (a reset between
+    # claim publication and this call must invalidate the old pending claim).
+    if not bind_token or not pnonce or not binding.verify_claim_signature(bind_token, dev_id, user.username, nonce, sig):
+        raise HTTPException(403, "绑定令牌校验失败，请确认设备配置的是本账号当前的绑定令牌")
     mqtt_user = f"dev_{dev_id}"
     mqtt_pass = os.urandom(18).hex()
     with SessionLocal() as db:
         if db.get(Device, dev_id):
             raise HTTPException(409, "设备已被绑定")
-        # a device bound to another account must be released by its owner first
         dev = Device(
             id=dev_id,
             user_id=user.id,
             name=(req.name or info.get("name") or "ESP32 继电器")[:60],
-            fw=(info.get("fw") or "1.0.0")[:24],
+            fw=(info.get("fw") or "1.1.0")[:24],
             token=os.urandom(24).hex(),
             mqtt_user=mqtt_user,
             mqtt_pass=mqtt_pass,
@@ -254,41 +366,40 @@ async def add_device(req: DeviceCreate, user: User = Depends(get_current_user)):
         _log(db, dev_id, user.id, "claim", f"user={user.username}")
         db.commit()
         out = _device_out(dev)
-
     try:
         broker.add_mqtt_user(mqtt_user, mqtt_pass)
         broker.sync_acl()
     except Exception as e:
         log.warning("broker update failed: %s", e)
-
     conf = get_settings()
-    ack = {
-        "mqtt_host": conf.mqtt_host,
-        "mqtt_port": conf.mqtt_port,
-        "mqtt_user": mqtt_user,
-        "mqtt_pass": mqtt_pass,
-        "topic_prefix": f"aurora/d/{dev_id}",
-        "ha_prefix": conf.ha_discovery_prefix,
+    plaintext = {
+        "mqtt_user": mqtt_user, "mqtt_pass": mqtt_pass,
+        "mqtt_host": conf.mqtt_host, "mqtt_port": conf.mqtt_port,
+        "topic_prefix": f"aurora/d/{dev_id}", "nonce": nonce,
     }
-    bridge.send_pair_ack(dev_id, ack)
+    envelope = binding.encrypt_pair_ack(bind_token, dev_id, plaintext)
+    # Consumption tracking: the PairNonce row is kept (used=True) forever so this
+    # signed claim can never be replayed; only the pending ack is one-time.
+    bridge.send_pair_ack(dev_id, nonce, envelope)
     with SessionLocal() as db:
         d = db.get(Device, dev_id)
         if d:
             d.ha_discovery_published = True
             db.commit()
-    # Allow the device to reconnect with its new credentials and publish state.
     await asyncio.sleep(1.5)
-    bridge.publish_discovery(dev_id, out.name, user.id)
+    bridge.publish_discovery(dev_id, out.name, user.id, out.channel_names, out.channel_count)
     await hub.broadcast({"type": "devices_changed", "user_id": user.id})
     return {"ok": True, "device": out.model_dump()}
 
 
 @app.get("/api/devices/pending")
 async def pending_devices(user: User = Depends(get_current_user)):
-    """Discovered-but-unclaimed devices (works for any logged-in user)."""
-    with SessionLocal() as db:
-        claimed = {d.id for d in db.scalars(select(Device)).all()}
-    return {"pending": [p for p in bridge.pending_devices() if p.get("id") not in claimed]}
+    """Devices that published a valid signed claim for THIS account only.
+
+    Device entries never include the claim token/nonce/signature and are never
+    shown to other accounts (nor pushed to their WebSockets).
+    """
+    return {"pending": bridge.pending_devices(owner=user.username)}
 
 
 @app.patch("/api/devices/{device_id}")
@@ -297,11 +408,27 @@ async def update_device(device_id: str, req: DeviceUpdate, user: User = Depends(
         dev = _get_owned_device(db, user, device_id)
         if req.name is not None:
             dev.name = req.name.strip()[:60] or dev.name
+        if req.channel_names is not None:
+            count = max(1, int(dev.channel_count or 1))
+            names = _parse_channel_names(dev)
+            for k, v in req.channel_names.items():
+                try:
+                    ch = int(k)
+                except Exception:
+                    continue
+                if ch < 1 or ch > count:
+                    continue
+                nm = str(v).strip()[:32]
+                if nm:
+                    names[str(ch)] = nm
+                else:
+                    names.pop(str(ch), None)
+            dev.channel_names_json = json.dumps(names, ensure_ascii=False)
         _log(db, device_id, user.id, "rename", dev.name)
         db.commit()
         out = _device_out(dev)
     if bridge.connected.is_set():
-        bridge.publish_discovery(device_id, out.name, user.id)
+        bridge.publish_discovery(device_id, out.name, user.id, out.channel_names, out.channel_count)
     await hub.broadcast({"type": "devices_changed", "user_id": user.id})
     return {"ok": True, "device": out.model_dump()}
 
@@ -311,12 +438,13 @@ async def delete_device(device_id: str, user: User = Depends(get_current_user)):
     with SessionLocal() as db:
         dev = _get_owned_device(db, user, device_id)
         mqtt_user = dev.mqtt_user
+        count = int(dev.channel_count or 1)
         db.delete(dev)
         _log(db, device_id, user.id, "delete", "")
         db.commit()
     bridge.revoke_pair_ack(device_id)
     getattr(bridge, "_pending_claims", {}).pop(device_id, None)
-    ha.remove_discovery(device_id)
+    ha.remove_discovery(device_id, channel_count=count)
     try:
         broker.remove_mqtt_user(mqtt_user)
         broker.sync_acl()
@@ -337,30 +465,92 @@ async def control_device(device_id: str, req: ControlAction, user: User = Depend
         dev = _get_owned_device(db, user, device_id)
         if not bridge.connected.is_set():
             raise HTTPException(503, "MQTT 未连接，请稍后重试")
+        count = max(1, int(dev.channel_count or 1))
         action = req.action
-        if action not in ("on", "off", "toggle", "pulse", "mode", "pulse_ms", "config"):
+        if action not in ("on", "off", "toggle", "pulse", "mode", "pulse_ms", "config",
+                          "schedule_set", "schedule_delete", "countdown"):
             raise HTTPException(400, "未知动作")
-        payload: dict = {"action": action}
+        ch = req.ch if req.ch is not None else 1
+        if ch < 1 or ch > count:
+            raise HTTPException(400, f"通道号无效（有效范围 1..{count}）")
+        payload: dict = {"action": action, "ch": ch}
+        channels = _parse_channels(dev)
+        c = channels[ch - 1]
         if action == "mode":
             if req.mode not in ("toggle", "momentary"):
                 raise HTTPException(400, "模式只能是 toggle 或 momentary")
             payload["mode"] = req.mode
-            dev.mode = req.mode
+            c["mode"] = req.mode
         elif action == "pulse_ms":
             ms = int(req.ms or 1000)
             ms = max(100, min(600000, ms))
             payload["ms"] = ms
-            dev.pulse_ms = ms
+            c["pulse_ms"] = ms
         elif action == "config":
-            payload["mode"] = req.mode or dev.mode
-            payload["pulse_ms"] = int(req.ms or dev.pulse_ms)
+            payload["mode"] = req.mode or c["mode"]
+            payload["pulse_ms"] = int(req.ms or c["pulse_ms"])
+            c["mode"] = payload["mode"]
+            c["pulse_ms"] = payload["pulse_ms"]
+            if req.tz:
+                payload["tz"] = str(req.tz)[:32]
+            if req.ntp:
+                payload["ntp"] = str(req.ntp)[:64]
+        elif action == "schedule_set":
+            # Device is the source of truth for schedules; validate basic shape and pass through.
+            # Empty sched_id = create: the device assigns the first free slot (1..8).
+            sid = str(req.sched_id or "").strip()
+            if len(sid) > 8 or (sid and not sid.isdigit()):
+                raise HTTPException(400, "schedule id 无效")
+            payload["sched_id"] = sid
+            if req.enabled is not None:
+                payload["enabled"] = bool(req.enabled)
+            if req.time is not None:
+                t = str(req.time).strip()
+                try:
+                    hh, mm = t.split(":")
+                    hh_i, mm_i = int(hh), int(mm)
+                except Exception:
+                    raise HTTPException(400, "时间格式须为 HH:MM")
+                if not (0 <= hh_i <= 23 and 0 <= mm_i <= 59):
+                    raise HTTPException(400, "时间超出范围")
+                payload["time"] = f"{hh_i:02d}:{mm_i:02d}"
+            if req.state is not None:
+                payload["state"] = bool(req.state)
+            if req.days is not None:
+                days = []
+                for d in req.days:
+                    try:
+                        di = int(d)
+                    except Exception:
+                        continue
+                    if 0 <= di <= 6 and di not in days:
+                        days.append(di)
+                payload["days"] = sorted(days)
+        elif action == "schedule_delete":
+            sid = str(req.sched_id or "").strip()
+            if not sid or len(sid) > 8:
+                raise HTTPException(400, "schedule id 不能为空")
+            payload["sched_id"] = sid
+        elif action == "countdown":
+            # minutes -> device protocol uses seconds "delay" (兼容 minutes 字段)
+            if req.minutes is None and req.delay is None:
+                raise HTTPException(400, "请填写倒计时分钟数")
+            minutes = int(req.minutes if req.minutes is not None else max(1, int(req.delay or 60) // 60))
+            if minutes < 1 or minutes > 1440:
+                raise HTTPException(400, "倒计时分钟数须为 1..1440")
+            payload["minutes"] = minutes
+            payload["delay"] = minutes * 60
+            payload["state"] = bool(req.state) if req.state is not None else True
+        dev.channels_json = json.dumps(channels)
+        # Legacy top-level columns mirror channel 1
+        dev.relay, dev.desired, dev.mode, dev.pulse_ms = channels[0]["relay"], channels[0]["desired"], channels[0]["mode"], channels[0]["pulse_ms"]
         _log(db, device_id, user.id, f"control:{action}", json.dumps(payload))
         db.commit()
     ok = bridge.publish_command(device_id, payload)
     if not ok:
         raise HTTPException(503, "MQTT 发送失败")
     await hub.broadcast({"type": "command_sent", "device_id": device_id, "user_id": user.id, "payload": payload})
-    return {"ok": True}
+    return {"ok": True, "ch": ch}
 
 
 # ---------------------------------------------------------------------------
