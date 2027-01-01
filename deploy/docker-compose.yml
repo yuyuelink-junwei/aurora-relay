@@ -1,0 +1,38 @@
+# 可选：容器部署示例（docker compose）
+# 说明：此 compose 仅用于试验；systemd 原生安装请使用 deploy/install.sh。
+# broker 需要持久化密码/ACL，建议先在宿主机运行 install.sh 或在 broker 容器挂载 /etc/aurora。
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2
+    container_name: aurora-mosquitto
+    network_mode: host
+    restart: unless-stopped
+    volumes:
+      - ./mosquitto/aurora.conf:/etc/mosquitto/conf.d/aurora.conf:ro
+      - /etc/aurora/passwd:/etc/aurora/passwd:ro
+      - /etc/aurora/acl:/etc/aurora/acl:ro
+      - mosquitto_data:/mosquitto/data
+      - mosquitto_log:/mosquitto/log
+
+  backend:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    container_name: aurora-backend
+    network_mode: host
+    restart: unless-stopped
+    env_file:
+      - /opt/aurora/backend.env
+    environment:
+      AURORA_MQTT_HOST: 127.0.0.1
+      AURORA_BROKER_PASSWD_FILE: /etc/aurora/passwd
+      AURORA_BROKER_ACL_FILE: /etc/aurora/acl
+    volumes:
+      - aurora_data:/opt/aurora/data
+      - /etc/aurora:/etc/aurora
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+
+volumes:
+  mosquitto_data:
+  mosquitto_log:
+  aurora_data:
