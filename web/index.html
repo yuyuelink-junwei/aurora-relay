@@ -1,7 +1,31 @@
 <!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>KernoQ网络继电器控制台</title><meta http-equiv="refresh" content="0; url=/app">
-</head><body style="background:#0b101d;color:#e8eefc;font-family:system-ui;display:flex;align-items:center;justify-content:center;height:100vh">
-<div>正在进入 <a href="/app" style="color:#3da1ff">KernoQ网络继电器控制台</a>…</div>
-<script>location.replace('/app');</script>
+<title>KernoQ网络继电器控制台</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;min-height:100%}
+body{min-height:100vh;padding:110px 22px 96px;display:flex;align-items:center;justify-content:center;background:radial-gradient(1100px 600px at 12% -12%,rgba(42,108,220,.38),transparent 62%),radial-gradient(900px 520px at 88% 6%,rgba(33,200,184,.18),transparent 58%),linear-gradient(180deg,#081122,#060c17);color:#e8eefc;font:15px/1.65 system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+.landing{width:min(880px,100%);text-align:center}
+.badge{display:inline-flex;align-items:center;gap:8px;padding:6px 14px;border-radius:99px;border:1px solid rgba(126,164,230,.28);background:rgba(16,30,54,.72);color:#a9c8f5;font-size:12.5px;letter-spacing:.4px}
+.badge i{width:8px;height:8px;border-radius:50%;background:#4aa8ff;box-shadow:0 0 12px #4aa8ff;animation:pulse 2.2s ease-in-out infinite}
+@keyframes pulse{0%,100%{box-shadow:0 0 5px rgba(74,168,255,.6)}50%{box-shadow:0 0 16px rgba(74,168,255,1)}}
+h1{margin:20px 0 10px;font-size:clamp(28px,6vw,52px);letter-spacing:.5px;line-height:1.18;background:linear-gradient(90deg,#ffffff,#a8d1ff 55%,#6ee8db);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+.sub{color:#93a9cf;font-size:clamp(13.5px,2.4vw,16px);max-width:640px;margin:0 auto 24px}
+.feats{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-bottom:30px}
+.feats span{padding:7px 12px;border-radius:10px;border:1px solid rgba(126,164,230,.2);background:rgba(15,27,48,.72);color:#bcd3f7;font-size:12.5px}
+.go{display:inline-block;text-decoration:none;color:#fff;font-weight:700;font-size:16px;padding:13px 34px;border-radius:12px;background:linear-gradient(180deg,#4fb0ff,#227cd4);border:1px solid #3c97ee;box-shadow:0 10px 30px rgba(43,141,232,.42),inset 0 1px 0 rgba(255,255,255,.25);transition:transform .15s,filter .15s}
+.go:hover{filter:brightness(1.08);transform:translateY(-1px)}
+.home-foot{position:fixed;left:0;right:0;bottom:0;padding:13px 18px;border-top:1px solid rgba(126,164,230,.16);background:rgba(7,13,24,.78);backdrop-filter:blur(8px);display:flex;justify-content:center;color:#8fa3c6;font:12.5px/1.6 system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;z-index:5}
+.home-foot .kf-links{display:flex;align-items:center;gap:14px;flex-wrap:wrap;justify-content:center}
+.home-foot a{color:#8fc2ff;text-decoration:none;border-bottom:1px dashed rgba(143,194,255,.35)}
+.home-foot a:hover{color:#d9ecff;border-color:#8fc2ff}
+@media(max-width:520px){body{padding:86px 16px 110px}.home-foot{padding:11px 12px;font-size:12px}.home-foot .kf-links{gap:8px 12px}}
+</style></head><body>
+<main class="landing">
+  <div class="badge"><i></i>ESP32 · MQTT · Home Assistant</div>
+  <h1>KernoQ网络继电器控制台</h1>
+  <div class="sub">多路网络继电器远程控制与定时平台：低延迟 MQTT 控制、账号绑定与加密配对、扫码配网、每路独立定时/倒计时，并可自动接入 Home Assistant。</div>
+  <div class="feats"><span>多路独立开关 / 点动</span><span>账号绑定 · AES-256-GCM 加密配对</span><span>扫码配网</span><span>每路定时 / 倒计时</span><span>Home Assistant 自动发现</span></div>
+  <a class="go" href="/app">进入控制台 →</a>
+</main>
+<footer class="home-foot"><span class="kf-links"><span>KernoQ网络继电器控制台</span><span>·</span><a href="https://github.com/yuyuelink-junwei/aurora-relay" target="_blank" rel="noopener noreferrer">项目地址 · GitHub</a><span>·</span><a href="https://blog.kernoq.top" target="_blank" rel="noopener noreferrer">KernoQ 博客 · blog.kernoq.top</a></span></footer>
 </body></html>

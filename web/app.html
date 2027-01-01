@@ -93,6 +93,130 @@ label.f{display:block;font-size:12.5px;color:#8ea3c7;margin:12px 0 5px}
 .toast.ok{border-color:#237a58}.toast.err{border-color:#7a2f37}
 code{font-family:ui-monospace,Consolas,monospace;font-size:12.5px;color:#9fc6ff}
 @media(max-width:820px){.layout{flex-direction:column}.side{width:100%;flex:none;flex-direction:row;flex-wrap:wrap;align-items:center;padding:10px}.brand{padding:4px 8px}.nav{flex-direction:row;flex:1;flex-wrap:wrap}.side .spacer{display:none}.userbox{border:0;padding:0;flex-direction:row;align-items:center}.main{padding:18px 14px 50px}}
+
+
+/* ================= KernoQ 2027 refresh: responsive device layout / footer / link blink ================= */
+:root{--k-bg:#070d18;--k-panel:rgba(14,24,42,.86);--k-panel2:rgba(20,33,56,.92);--k-line:rgba(126,164,230,.16);--k-line2:rgba(126,164,230,.30);--k-blue:#4aa8ff;--k-cyan:#42e6d4;--k-green:#3ee6a4;--k-amber:#ffc266}
+body{background:radial-gradient(1100px 560px at 12% -8%,rgba(40,104,205,.32),transparent 62%),radial-gradient(900px 500px at 86% 0%,rgba(34,194,180,.16),transparent 58%),linear-gradient(180deg,#081020 0%,#070d18 60%,#060b14 100%);background-attachment:fixed}
+.layout{display:flex;min-height:100vh;width:100%}
+.side{width:244px;flex:0 0 244px;background:linear-gradient(180deg,rgba(11,19,34,.92),rgba(8,14,26,.92));border-right:1px solid var(--k-line);position:sticky;top:0;height:100vh;overflow:auto;backdrop-filter:blur(12px)}
+.side .brand{font-size:16px;letter-spacing:.2px}
+.side .brand .dot{width:10px;height:10px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#a7dcff,#2f8de8 60%,#145aa8);box-shadow:0 0 14px rgba(74,168,255,.9);animation:brandPulse 2.6s ease-in-out infinite}
+@keyframes brandPulse{0%,100%{box-shadow:0 0 8px rgba(74,168,255,.55)}50%{box-shadow:0 0 18px rgba(74,168,255,1)}}
+.nav button{font-weight:500;transition:background .18s,color .18s,border-color .18s,transform .12s}
+.nav button:hover{transform:translateX(2px)}
+.nav button.active{background:linear-gradient(90deg,rgba(42,100,180,.55),rgba(24,52,96,.35));border-color:rgba(90,160,255,.42);box-shadow:inset 3px 0 0 #4aa8ff}
+.userbox{border-top:1px solid var(--k-line)}
+.main{width:100%;max-width:none;padding:26px 30px 28px;display:flex;flex-direction:column;min-height:100vh}
+.topbar{margin-bottom:18px;padding-bottom:14px;border-bottom:1px solid var(--k-line)}
+.topbar h1{font-size:23px;letter-spacing:.3px;background:linear-gradient(90deg,#ffffff,#b7d7ff);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+.card{background:linear-gradient(180deg,var(--k-panel2),rgba(10,18,32,.94));border:1px solid var(--k-line);border-radius:18px;box-shadow:0 18px 42px rgba(0,0,0,.34),inset 0 1px 0 rgba(255,255,255,.035);transition:border-color .2s,box-shadow .2s,transform .2s}
+.card:hover{border-color:var(--k-line2);box-shadow:0 22px 52px rgba(0,0,0,.42),inset 0 1px 0 rgba(255,255,255,.05)}
+.btn{border-radius:10px;border-color:var(--k-line2);background:linear-gradient(180deg,#20345a,#172742);transition:transform .12s,box-shadow .18s,border-color .18s,background .18s,filter .18s;font-weight:500}
+.btn:hover{border-color:#4d82d6;background:linear-gradient(180deg,#27436f,#1b3055);box-shadow:0 6px 16px rgba(20,80,180,.28)}
+.btn.primary{background:linear-gradient(180deg,#4fb0ff,#237fd6);border-color:#3c97ee;box-shadow:0 6px 18px rgba(43,141,232,.35),inset 0 1px 0 rgba(255,255,255,.22)}
+.btn.primary:hover{filter:brightness(1.08);box-shadow:0 8px 22px rgba(43,141,232,.48)}
+.btn.ghost{background:rgba(18,32,56,.55)}
+.btn.danger{background:linear-gradient(180deg,#4a1e26,#35151b);border-color:#6a2c37;color:#ffa6af}
+.btn.danger:hover{border-color:#a94353;background:linear-gradient(180deg,#5a2430,#3d1820)}
+
+/* --- device grid: each device full-width row, channel blocks side by side horizontally --- */
+#devicesGrid.grid{display:flex;flex-direction:column;gap:20px;grid-template-columns:none}
+#devicesGrid .card.devcard{width:100%;padding:20px 22px 18px;position:relative;overflow:hidden}
+#devicesGrid .card.devcard::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:linear-gradient(180deg,#4aa8ff,#42e6d4);opacity:.75}
+#devicesGrid .card.devcard.offline::before{background:linear-gradient(180deg,#5d6c85,#3a465a);opacity:.6}
+.devhead{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.devhead .devtitle{display:flex;align-items:center;gap:12px;min-width:0}
+.devhead h3{font-size:19px;letter-spacing:.2px;display:flex;align-items:center;gap:10px}
+.devhead .meta{font-size:12.5px;color:#93a9cf;font-family:ui-monospace,Consolas,monospace}
+.devhead .devtools{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.devhead .pill{padding:5px 12px;font-weight:600;border:1px solid transparent}
+.devhead .pill.ok{background:rgba(15,62,44,.72);border-color:rgba(62,230,164,.35);color:#5df0b4;box-shadow:0 0 14px rgba(62,230,164,.15)}
+.devhead .pill.off{background:rgba(66,48,18,.72);border-color:rgba(255,194,102,.3);color:#ffd08a}
+.chgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px;margin-top:16px;align-items:stretch}
+.chblock{border:1px solid var(--k-line);border-radius:14px;padding:13px 14px;background:linear-gradient(180deg,rgba(16,28,50,.9),rgba(10,19,35,.86));display:flex;flex-direction:column;gap:10px;transition:border-color .2s,box-shadow .2s,background .2s}
+.chblock:hover{border-color:rgba(110,164,255,.34)}
+.chblock.on{border-color:rgba(62,230,164,.42);background:linear-gradient(180deg,rgba(15,42,42,.78),rgba(10,24,34,.9));box-shadow:0 0 0 1px rgba(62,230,164,.12),0 10px 26px rgba(0,0,0,.26)}
+.chhead{margin-bottom:0}
+.chtitle{font-size:15px;gap:9px}
+.chmeta{font-size:11px;padding:2px 7px;border-radius:6px;background:#13213a;border:1px solid #22385c;color:#9cc6ff;letter-spacing:.4px}
+.chblock .lamp{width:26px;height:26px;position:relative;flex:0 0 26px}
+.chblock .lamp.on{box-shadow:0 0 16px rgba(62,230,164,.6),inset 0 0 0 2px #5be3b0}
+.cname{border-bottom:1px dashed rgba(120,164,230,.45);max-width:140px;font-weight:600}
+.chrow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-bottom:0}
+.chrow .btn{min-width:0;padding:8px 4px;font-size:12.5px;text-align:center;white-space:nowrap}
+.chrow .btn.k-sched{grid-column:span 4;background:linear-gradient(90deg,rgba(32,58,98,.85),rgba(20,40,72,.85));border-color:rgba(94,152,235,.42);color:#cfe2ff}
+.chrow .btn.k-sched:hover{border-color:#5ea8ff}
+.chcfg{gap:8px;margin-top:auto}
+.chcfg .seg{flex:1;min-width:0}
+.chcfg .seg button{padding:6px 8px;font-size:12.5px}
+.chcfg input{width:82px;padding:6px 8px;border-radius:8px;font-size:13px}
+.chcfg .hint{font-size:11.5px;white-space:nowrap}
+.devfoot{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:13px;padding-top:12px;border-top:1px dashed var(--k-line)}
+.devfoot .hint{font-size:12px}
+.devfoot .row{gap:8px}
+
+/* --- simulated network / NIC activity LEDs (online devices only) --- */
+.nic{display:inline-flex;align-items:center;gap:5px;padding:4px 8px;border-radius:8px;background:rgba(6,16,28,.82);border:1px solid rgba(74,168,255,.28);vertical-align:middle}
+.nic .l{display:inline-block;width:6px;height:6px;border-radius:50%;background:#173a52}
+.nic .l.g{background:#2bd6a2;box-shadow:0 0 7px rgba(43,214,162,.95);animation:nicBlink 1.25s steps(4,end) infinite}
+.nic .l.y{background:#ffc95c;box-shadow:0 0 7px rgba(255,201,92,.95);animation:nicBlink .82s steps(3,end) infinite reverse}
+.nic.off .l{background:#39465c;box-shadow:none;animation:none;opacity:.65}
+.nic .lbl{font-size:10px;color:#8fb8ea;letter-spacing:.5px;margin-left:2px;font-family:ui-monospace,Consolas,monospace}
+@keyframes nicBlink{0%,42%{opacity:1}50%,100%{opacity:.12}}
+.niconline{display:inline-flex;align-items:center;gap:4px;color:#5df0b4}
+.availbar{display:inline-flex;align-items:center;gap:8px}
+
+/* --- footer on the home page (index) and console --- */
+.kfooter{margin-top:22px;padding-top:16px;border-top:1px solid var(--k-line);color:#8fa3c6;font-size:12.5px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.kfooter .kf-links{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.kfooter a{color:#8fc2ff;text-decoration:none;border-bottom:1px dashed rgba(143,194,255,.35);transition:color .18s,border-color .18s}
+.kfooter a:hover{color:#d9ecff;border-color:#8fc2ff}
+.kfooter .kf-brand{display:flex;align-items:center;gap:7px;font-weight:600;color:#cfe0ff}
+.home-foot{position:fixed;left:0;right:0;bottom:0;padding:14px 20px;border-top:1px solid rgba(126,164,230,.16);background:rgba(7,13,24,.72);backdrop-filter:blur(8px);display:flex;justify-content:center;color:#8fa3c6;font:12.5px/1.6 system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;z-index:5}
+.home-foot .kf-links{display:flex;align-items:center;gap:16px;flex-wrap:wrap;justify-content:center}
+.home-foot a{color:#8fc2ff;text-decoration:none;border-bottom:1px dashed rgba(143,194,255,.35)}
+.home-foot a:hover{color:#d9ecff}
+
+/* --- mobile adaptation --- */
+@media(max-width:900px){
+  .layout{flex-direction:column}
+  .side{width:100%;flex:none;position:static;height:auto;border-right:0;border-bottom:1px solid var(--k-line);padding:10px 12px;flex-direction:row;flex-wrap:wrap;align-items:center;gap:6px;overflow:visible}
+  .side .brand{padding:4px 6px;font-size:14.5px;flex:1 1 auto}
+  .nav{flex-direction:row;flex:1 1 100%;overflow-x:auto;flex-wrap:nowrap;padding-bottom:2px;-webkit-overflow-scrolling:touch}
+  .nav button{padding:8px 11px;font-size:13px;white-space:nowrap;text-align:center;flex:0 0 auto}
+  .nav button:hover{transform:none}
+  .side .spacer{display:none}
+  .userbox{border-top:0;padding:0;flex-direction:row;align-items:center;gap:10px;flex:0 0 auto;font-size:11.5px}
+  .userbox>div:first-child{display:none}
+  .main{padding:16px 12px 22px;min-height:auto}
+  .topbar{margin-bottom:12px;padding-bottom:10px;gap:8px}
+  .topbar h1{font-size:19px}
+  #devicesGrid .card.devcard{padding:16px 14px 14px}
+  .devhead h3{font-size:17px}
+  .chgrid{grid-template-columns:1fr;gap:10px;margin-top:12px}
+  .chrow{grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+  .chrow .btn{font-size:12px;padding:8px 2px}
+  .btn.small{padding:7px 10px;font-size:13px;min-height:34px}
+  .seg button{padding:7px 8px}
+  .side .brand .dot{width:8px;height:8px}
+  .kfooter{flex-direction:column;align-items:flex-start;gap:8px;padding-bottom:8px}
+  .schedbox{padding:14px 12px}
+  .qrbox canvas{width:180px;height:180px}
+  #devicesGrid .card.devcard::before{width:3px}
+}
+@media(max-width:520px){
+  .devhead{gap:6px}
+  .devhead .devtools{gap:6px;width:100%;justify-content:flex-start}
+  .chgrid{grid-template-columns:1fr}
+  .chrow{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .chrow .btn{font-size:11.5px;padding:8px 0}
+  .chcfg{flex-wrap:wrap}
+  .chcfg .seg{flex:1 1 100%}
+  .toast{left:12px;right:12px;max-width:none}
+  .topbar .row{gap:6px}
+  .kfooter{font-size:12px}
+}
 </style>
 </head>
 <body>
@@ -123,6 +247,7 @@ code{font-family:ui-monospace,Consolas,monospace;font-size:12.5px;color:#9fc6ff}
     <div class="divider"></div>
     <div class="hint">开放注册已关闭，请使用已有账号登录。登录后可在“账号绑定”中复制绑定令牌，再到“添加设备”认领已配置该令牌的 ESP32 继电器。</div>
   </div>
+  <div id="authFooter" style="position:fixed;left:0;right:0;bottom:0;padding:12px 16px;text-align:center;font-size:12px;color:#8fa3c6;border-top:1px solid rgba(126,164,230,.14);background:rgba(7,13,24,.72)">KernoQ网络继电器控制台 · <a href="https://github.com/yuyuelink-junwei/aurora-relay" target="_blank" rel="noopener noreferrer" style="color:#8fc2ff">项目地址 GitHub</a> · <a href="https://blog.kernoq.top" target="_blank" rel="noopener noreferrer" style="color:#8fc2ff">KernoQ 博客 blog.kernoq.top</a></div>
 </div>
 
 <!-- ================= 控制台 ================= -->
@@ -238,6 +363,13 @@ code{font-family:ui-monospace,Consolas,monospace;font-size:12.5px;color:#9fc6ff}
         </div>
       </div>
     </section>
+    <footer class="kfooter">
+      <span class="kf-brand"><span class="dot" style="width:8px;height:8px;border-radius:50%;background:#4aa8ff;box-shadow:0 0 10px #4aa8ff;display:inline-block"></span>KernoQ · 网络继电器控制台</span>
+      <span class="kf-links">
+        <a href="https://github.com/yuyuelink-junwei/aurora-relay" target="_blank" rel="noopener noreferrer">项目地址 · GitHub</a>
+        <a href="https://blog.kernoq.top" target="_blank" rel="noopener noreferrer">KernoQ 博客 · blog.kernoq.top</a>
+      </span>
+    </footer>
   </main>
 </div>
 
@@ -419,7 +551,7 @@ function renderDevices() {
       const nm = (c.name || dev.channel_names && dev.channel_names[String(ch)] || ('通道' + ch));
       const cname = '继电器控制台通道' + ch;
       return `
-      <div class="chblock" data-ch="${ch}">
+      <div class="chblock ${on ? 'on' : ''}" data-ch="${ch}">
         <div class="chhead">
           <div class="chtitle"><span class="lamp ${on ? 'on' : ''}" style="width:22px;height:22px;flex:0 0 22px;box-shadow:none"></span>
             <span class="cname" title="点击修改通道名称" onclick="renameChannel('${esc(dev.id)}','${ch}','${esc(nm).replace(/'/g, "\\'")}')">${esc(nm)}</span>
@@ -431,7 +563,7 @@ function renderDevices() {
           <button class="btn small" onclick="control('${esc(dev.id)}','on',${ch})">${mode === 'momentary' ? '脉冲开' : '开'}</button>
           <button class="btn small" onclick="control('${esc(dev.id)}','off',${ch})">关</button>
           <button class="btn small" onclick="control('${esc(dev.id)}','pulse',${ch})">点动脉冲</button>
-          <button class="btn small ghost" onclick="openSched('${esc(dev.id)}',${ch})">定时<span id="schedCount-${esc(dev.id)}-${ch}"></span></button>
+          <button class="btn small k-sched" onclick="openSched('${esc(dev.id)}',${ch})">⏱ 定时<span id="schedCount-${esc(dev.id)}-${ch}"></span></button>
         </div>
         <div class="chcfg">
           <div class="seg">
@@ -443,17 +575,29 @@ function renderDevices() {
         </div>
       </div>`;
     }).join('');
+    const online = !!dev.online;
+    const activeChs = chs.filter(c => c.relay).length;
+    const nicHtml = online
+      ? `<span class="nic" title="网络接口模拟指示灯：绿色为链路/数据活动，黄色为数据包收发闪烁"><i class="l g"></i><i class="l y"></i><span class="lbl">LAN</span></span>`
+      : `<span class="nic off" title="设备离线"><i class="l"></i><i class="l"></i><span class="lbl">LAN</span></span>`;
     return `
-    <div class="card" data-id="${esc(dev.id)}">
-      <div class="between">
-        <div><h3>${esc(dev.name)}</h3><div class="meta">${esc(dev.id)} · ${esc(dev.model || '')} · fw ${esc(dev.fw || '')} · ${chs.length} 路</div></div>
-        <span class="pill ${dev.online ? 'ok' : 'off'}"><span class="d"></span>${dev.online ? '在线' : '离线'}</span>
+    <div class="card devcard ${online ? '' : 'offline'}" data-id="${esc(dev.id)}">
+      <div class="devhead">
+        <div class="devtitle">
+          <span class="lamp ${anyOn ? 'on' : ''}" title="${anyOn ? '有通道吸合' : '全部释放'}" style="width:20px;height:20px;flex:0 0 20px;box-shadow:none"></span>
+          <div><h3>${esc(dev.name)} <span class="chmeta">${chs.length} 路</span>${nicHtml}</h3>
+          <div class="meta">${esc(dev.id)} · ${esc(dev.model || '')} · fw ${esc(dev.fw || '')} · 吸合 ${activeChs}/${chs.length}${src ? ' · 来源 ' + esc(src) : ''}</div></div>
+        </div>
+        <div class="devtools">
+          <span class="pill ${online ? 'ok' : 'off'}"><span class="d"></span>${online ? '在线' : '离线'}</span>
+          <button class="btn small ghost" onclick="renameDevice('${esc(dev.id)}','${esc(dev.name)}')">改名</button>
+          <button class="btn small danger" onclick="deleteDevice('${esc(dev.id)}','${esc(dev.name)}')">删除</button>
+        </div>
       </div>
-      <div class="hint" style="margin-top:8px">默认高电平触发（RELAY_ACTIVE_LOW=false）· 每路独立掉电记忆 · 上电先关闭再按记忆恢复${src ? ' · 状态来源 ' + esc(src) : ''}</div>
       <div class="chgrid">${blocks}</div>
-      <div class="row" style="margin-top:10px;justify-content:flex-end">
-        <button class="btn small ghost" onclick="renameDevice('${esc(dev.id)}','${esc(dev.name)}')">设备改名</button>
-        <button class="btn small danger" onclick="deleteDevice('${esc(dev.id)}','${esc(dev.name)}')">删除</button>
+      <div class="devfoot">
+        <span class="hint">默认高电平触发（RELAY_ACTIVE_LOW=false）· 上电先关闭再按记忆恢复 · 每路独立点动/定时</span>
+        <span class="hint">${dev.tz ? '时区 ' + esc(dev.tz) : ''}${dev.time_synced ? ' · 已对时' : ' · 未对时（定时不执行）'}</span>
       </div>
     </div>`;
   }).join('');
