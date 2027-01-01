@@ -1,4 +1,5 @@
 #include "relay_ctrl.h"
+#include "status.h"
 #include "config.h"
 #include <Preferences.h>
 
@@ -186,6 +187,9 @@ void relayTick() {
       c.desired = false;
       writePin(i, false);
       Serial.printf("[relay] ch%d pulse done -> released\n", i + 1);
+      // Publish the released state immediately so the web console / HA / other
+      // clients do not stay stuck showing "吸合" after a momentary pulse ends.
+      notifyState("pulse");
     }
   }
 }

@@ -47,7 +47,7 @@ Arduino IDE 用户请使用同仓库 `dist/aurora-relay-arduino-ide.zip` 中的�
 - PlatformIO 使用 `espressif32@6.9.0`（Arduino core 2.0.17），库：`PubSubClient@^2.8`、`ArduinoJson@^7.3.0`
 
 
-## 定时与倒计时（v1.2.0）
+## 定时与倒计时（v1.2.1）
 
 - 每路最多 8 条定时（`SCHED_MAX_PER_CHANNEL`），NVS 命名空间 `sched` 持久化（`c1..c4` JSON 字符串）
 - NTP：`ntp.aliyun.com`，时区默认 `CST-8`（Asia/Shanghai），可通过 `config` 命令或本地配网页 `/api/config` 修改（存 NVS 的 `tz`/`ntp`）
