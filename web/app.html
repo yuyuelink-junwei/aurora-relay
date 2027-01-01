@@ -237,6 +237,7 @@ body{background:radial-gradient(1100px 560px at 12% -8%,rgba(40,104,205,.32),tra
     <div class="sub" id="authSub">手机号/邮箱/用户名登录，管理你的 ESP32 继电器</div>
     <div class="tabs">
       <button id="tabLogin" class="active" onclick="switchAuth('login')">登录</button>
+      <button id="tabReg" onclick="switchAuth('register')">注册</button>
     </div>
     <label class="f">用户名</label>
     <input id="authUser" class="input" placeholder="例如 alice" autocomplete="username">
@@ -253,7 +254,7 @@ body{background:radial-gradient(1100px 560px at 12% -8%,rgba(40,104,205,.32),tra
     <button id="authBtn" class="btn primary block" style="margin-top:16px" onclick="submitAuth()">登录</button>
     <div id="authMsg" class="msg"></div>
     <div class="divider"></div>
-    <div class="hint">开放注册已关闭，请使用已有账号登录。登录后可在“账号绑定”中复制绑定令牌，再到“添加设备”认领已配置该令牌的 ESP32 继电器。</div>
+    <div class="hint">首次使用请点击“注册”创建账号；登录后可在“账号绑定”中复制绑定令牌，再到“添加设备”认领已配置该令牌的 ESP32 继电器。</div>
   </div>
   <div id="authFooter" style="position:fixed;left:0;right:0;bottom:0;padding:12px 16px;text-align:center;font-size:12px;color:#8fa3c6;border-top:1px solid rgba(126,164,230,.14);background:rgba(7,13,24,.72)">KernoQ网络继电器控制台 · <a href="https://github.com/yuyuelink-junwei/aurora-relay" target="_blank" rel="noopener noreferrer" style="color:#8fc2ff">项目地址 GitHub</a> · <a href="https://blog.kernoq.top" target="_blank" rel="noopener noreferrer" style="color:#8fc2ff">KernoQ 博客 blog.kernoq.top</a></div>
 </div>
