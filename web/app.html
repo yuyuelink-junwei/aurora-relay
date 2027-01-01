@@ -272,7 +272,7 @@ body{background:radial-gradient(1100px 560px at 12% -8%,rgba(40,104,205,.32),tra
     <div class="spacer"></div>
     <div class="userbox">
       <div>当前用户：<b id="curUser">-</b></div>
-      <div class="between"><span>云端 <span id="cloudPill" class="pill"><span class="d"></span>检测中</span></span><button class="btn small ghost" onclick="logout()">退出</button></div>
+      <div class="between"><span>云端 <span id="cloudPill" class="pill"><span class="d"></span>检测中</span></span><button class="btn small ghost" onclick="openPwdModal()">修改密码</button><button class="btn small ghost" onclick="logout()">退出</button></div>
     </div>
   </aside>
 
@@ -418,6 +418,17 @@ body{background:radial-gradient(1100px 560px at 12% -8%,rgba(40,104,205,.32),tra
       </div>
     </div>
     <div class="hint" style="margin-top:10px">每路最多 8 条。设备为定时列表的权威来源；未完成 NTP 对时前不会执行定时（状态显示 time_synced=false）。断电期间错过的任务不补执行，重启后倒计时取消。</div>
+  </div>
+</div>
+<div id="pwdModal" class="schedmodal" onclick="if(event.target===this)closePwdModal()">
+  <div class="schedbox" style="width:min(440px,100%)" onclick="event.stopPropagation()">
+    <div class="between"><h3>修改登录密码</h3><button class="btn small ghost" onclick="closePwdModal()">关闭</button></div>
+    <div class="hint" style="margin-top:6px">当前账号：<b id="pwdUser">-</b> · 修改后请使用新密码重新登录</div>
+    <div id="pwdOldWrap"><label class="f">当前密码</label><input id="pwdOld" class="input" type="password" autocomplete="current-password" placeholder="请输入当前密码"></div>
+    <label class="f">新密码（至少 6 位）</label><input id="pwdNew" class="input" type="password" autocomplete="new-password" placeholder="至少 6 位">
+    <label class="f">确认新密码</label><input id="pwdNew2" class="input" type="password" autocomplete="new-password" placeholder="再次输入新密码">
+    <div class="row" style="margin-top:14px"><button class="btn small primary" onclick="submitPwdChange()">确认修改</button></div>
+    <div class="msg" id="pwdMsg"></div>
   </div>
 </div>
 <div id="qrModal" onclick="closeQr()"><div id="qrModalTitle" style="color:#e8eefc;font-weight:600"></div><div id="qrModalBox"></div><button class="btn small" onclick="event.stopPropagation();closeQr()">关闭</button></div>
@@ -899,6 +910,29 @@ function connectWs() {
   };
   clearInterval(state.wsPing);
   state.wsPing = setInterval(() => { try { if (ws.readyState === 1) ws.send('ping'); } catch {} }, 20000);
+}
+
+/* ---------------- 修改密码 ---------------- */
+function openPwdModal() {
+  $('pwdUser').textContent = (state.user && state.user.username) || '-';
+  $('pwdOld').value = ''; $('pwdNew').value = ''; $('pwdNew2').value = ''; $('pwdMsg').textContent = '';
+  $('pwdModal').style.display = 'flex';
+  setTimeout(() => { try { $('pwdOld').focus(); } catch (e) {} }, 50);
+}
+function closePwdModal() { $('pwdModal').style.display = 'none'; }
+async function submitPwdChange() {
+  const oldp = $('pwdOld').value, p1 = $('pwdNew').value, p2 = $('pwdNew2').value;
+  const msg = $('pwdMsg'); msg.className = 'msg err';
+  if (!oldp) { msg.textContent = '请输入当前密码'; return; }
+  if (p1.length < 6) { msg.textContent = '新密码至少 6 位'; return; }
+  if (p1 !== p2) { msg.textContent = '两次输入的新密码不一致'; return; }
+  if (p1 === oldp) { msg.textContent = '新密码不能与当前密码相同'; return; }
+  msg.textContent = '提交中…';
+  try {
+    await api('/api/account/password', { method: 'POST', body: JSON.stringify({ old_password: oldp, new_password: p1 }) });
+    msg.className = 'msg'; msg.textContent = '密码已修改，请重新登录…';
+    setTimeout(() => { closePwdModal(); logout(true); }, 1200);
+  } catch (e) { msg.className = 'msg err'; msg.textContent = e.message; }
 }
 
 /* ---------------- 账号绑定 ---------------- */

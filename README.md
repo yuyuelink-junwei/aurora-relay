@@ -57,7 +57,7 @@ sudo bash deploy/install.sh
 
 <a name="english"></a>
 
-### 定时与倒计时（v1.3.1）
+### 定时与倒计时（v1.3.2）
 - 每路最多 8 条定时：`HH:MM`、动作开/关、重复星期（不选=仅一次）；支持编辑/启用/停用/删除
 - 倒计时：N 分钟后开或关（重启后取消）；定时任务存 NVS 断电不丢；NTP 对时（默认 `ntp.aliyun.com`、时区 `CST-8` 即可在网页修改），未对时前不执行定时并上报 `time_synced=false`
 - 协议：`{"action":"schedule_set|schedule_delete|countdown","ch":1,...}`，状态 JSON 含 `schedules/countdowns/time/time_synced/tz/ntp`，并有独立 retain 主题 `aurora/d/{id}/schedules`

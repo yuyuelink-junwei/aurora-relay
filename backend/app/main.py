@@ -17,7 +17,7 @@ from .db import Device, EventLog, PairNonce, SessionLocal, User, init_db
 from .mqtt_bridge import bridge
 from .schemas import (
     DeviceCreate, DeviceOut, DeviceUpdate, LoginRequest, RegisterRequest, TokenResponse,
-    UserOut, ControlAction, PairClaimRequest,
+    UserOut, ControlAction, PairClaimRequest, PasswordChangeRequest,
 )
 from .security import (
     create_access_token, decode_token, hash_password, verify_password,
@@ -254,6 +254,21 @@ async def login(req: LoginRequest):
         db.commit()
         token = create_access_token(user.id, user.username)
         return TokenResponse(access_token=token, user=UserOut(id=user.id, username=user.username, email=user.email, is_admin=bool(user.is_admin), created_at=user.created_at))
+
+
+@app.post("/api/account/password")
+async def change_password(req: PasswordChangeRequest, user: User = Depends(get_current_user)):
+    """Change the logged-in account's password (requires current password)."""
+    if req.new_password == req.old_password:
+        raise HTTPException(400, "新密码不能与旧密码相同")
+    with SessionLocal() as db:
+        u = db.get(User, user.id)
+        if not u or not verify_password(req.old_password, u.password_hash):
+            raise HTTPException(403, "当前密码不正确")
+        u.password_hash = hash_password(req.new_password)
+        _log(db, None, u.id, "password_change", "")
+        db.commit()
+    return {"ok": True}
 
 
 @app.get("/api/auth/me", response_model=UserOut)
